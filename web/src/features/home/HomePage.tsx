@@ -6,6 +6,7 @@ import { PetFigure, type Feeling } from "../../components/PetFigure";
 import { Backpack } from "../../components/Backpack";
 import { Panel } from "../../components/Panel";
 import { useUI, today } from "../../store/ui";
+import { errorText } from "../../api/errors";
 import { DEMO } from "./demo";
 
 const STAT_STYLE: Record<keyof Stats, { icon: string; bar: string }> = {
@@ -103,7 +104,7 @@ export function HomePage() {
             );
           })}
         </div>
-        {act.error instanceof ApiError && <p role="alert" className="text-center text-sm font-bold text-coral-deep">{act.error.message}</p>}
+        {act.error && <p role="alert" className="text-center text-sm font-bold text-coral-deep">{errorText(act.error)}</p>}
       </section>
 
       <aside className="order-3 flex flex-col gap-6 lg:order-none">
@@ -300,7 +301,7 @@ function CreatePet() {
     >
       <h1 className="text-2xl">{t("pet.createTitle")}</h1>
       <input className="field" placeholder={t("pet.name")} value={name} minLength={2} maxLength={20} required onChange={(e) => setName(e.target.value)} />
-      {create.error instanceof ApiError && <p role="alert" className="text-sm font-bold text-coral-deep">{create.error.message}</p>}
+      {create.error && <p role="alert" className="text-sm font-bold text-coral-deep">{errorText(create.error)}</p>}
       <button type="submit" disabled={create.isPending} className="chunky justify-center bg-coral [--edge:#c4573a]">
         {t("pet.create")}
       </button>

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, oauthStartURL, type AuthProvider } from "../../api/client";
+import { api, oauthStartURL, type AuthProvider } from "../../api/client";
+import { errorText } from "../../api/errors";
 
 const OAUTH_MESSAGES: Record<string, string> = {
   error: "auth.oauthError",
@@ -44,11 +45,7 @@ export function AuthForm() {
     submit.mutate();
   };
 
-  const error = submit.error instanceof ApiError ? submit.error : null;
-  const errorText =
-    error?.status === 429 && error.code === "rate_limited"
-      ? t("auth.tooMany", { minutes: Math.max(1, Math.ceil(error.retryAfter / 60)) })
-      : error?.message;
+  const errorMessage = submit.error ? errorText(submit.error) : null;
   const list = providers.data?.providers ?? [];
 
   return (
@@ -77,7 +74,7 @@ export function AuthForm() {
           required
         />
       )}
-      {errorText && <p role="alert" className="text-sm font-bold text-coral-deep">{errorText}</p>}
+      {errorMessage && <p role="alert" className="text-sm font-bold text-coral-deep">{errorMessage}</p>}
       <button type="submit" disabled={submit.isPending} className="chunky justify-center bg-coral [--edge:#c4573a]">
         {mode === "login" ? t("auth.login") : t("auth.register")}
       </button>

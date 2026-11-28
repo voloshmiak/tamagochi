@@ -19,7 +19,7 @@ export function Header({ user, hasPet, onLogout }: { user?: User; hasPet: boolea
       </div>
 
       {user && hasPet && (
-        <nav aria-label="main" className="order-last flex w-full gap-1 overflow-x-auto rounded-full bg-lilac/40 p-1.5 lg:order-none lg:w-auto">
+        <nav aria-label={t("nav.label")} className="order-last flex w-full gap-1 overflow-x-auto rounded-full bg-lilac/40 p-1.5 lg:order-none lg:w-auto">
           {TABS.map((k) => (
             <button
               key={k}
