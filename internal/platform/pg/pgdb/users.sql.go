@@ -75,6 +75,45 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, id string) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const searchUsersByNickname = `-- name: SearchUsersByNickname :many
+SELECT id, email, nickname, password_hash, email_verified, created_at FROM users
+WHERE lower(nickname) LIKE lower($1::text) || '%'
+ORDER BY lower(nickname)
+LIMIT $2
+`
+
+type SearchUsersByNicknameParams struct {
+	Prefix     string
+	MaxResults int32
+}
+
+func (q *Queries) SearchUsersByNickname(ctx context.Context, arg SearchUsersByNicknameParams) ([]User, error) {
+	rows, err := q.db.Query(ctx, searchUsersByNickname, arg.Prefix, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []User{}
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Nickname,
+			&i.PasswordHash,
+			&i.EmailVerified,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const userByEmail = `-- name: UserByEmail :one
 SELECT id, email, nickname, password_hash, email_verified, created_at FROM users WHERE email = $1
 `

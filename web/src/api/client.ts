@@ -10,6 +10,7 @@ export type AuthProvider = components["schemas"]["AuthProvider"];
 export type NotificationKind = components["schemas"]["NotificationKind"];
 export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 export type PushSubscriptionBody = components["schemas"]["PushSubscription"];
+export type Player = components["schemas"]["Player"];
 
 export class ApiError extends Error {
   constructor(
@@ -75,6 +76,8 @@ export const api = {
   unsubscribePush: (endpoint: string) => unwrap(http.DELETE("/notifications/subscriptions", { body: { endpoint } })),
   notificationPreferences: () => unwrap(http.GET("/notifications/preferences")),
   setNotificationPreferences: (body: NotificationPreferences) => unwrap(http.PUT("/notifications/preferences", { body })),
+  searchPlayers: (nickname: string) => unwrap(http.GET("/players", { params: { query: { nickname } } })),
+  sendFriendRequest: (nickname: string) => unwrap(http.POST("/friends/requests", { body: { nickname } })),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;

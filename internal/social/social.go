@@ -2,10 +2,14 @@ package social
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/voloshmiak/tamagochi/internal/platform/apperr"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
+	"github.com/voloshmiak/tamagochi/internal/platform/text"
 )
 
 type Status string
@@ -16,6 +20,12 @@ const (
 	StatusBlocked  Status = "blocked"
 )
 
+const (
+	SearchMinLength = 2
+	SearchLimit     = 10
+)
+
+// Relation — зв'язок двох гравців. From — той, хто надіслав запит.
 type Relation struct {
 	From      string
 	To        string
@@ -23,15 +33,33 @@ type Relation struct {
 	CreatedAt time.Time
 }
 
-type Repository interface {
-	Get(ctx context.Context, a, b string) (Relation, bool, error)
-	Put(ctx context.Context, r Relation) error
-	Delete(ctx context.Context, a, b string) error
-	ListFor(ctx context.Context, user string) ([]Relation, error)
+// Player — те, що інші гравці бачать про гравця під час пошуку.
+type Player struct {
+	ID       string
+	Nickname string
 }
 
+var (
+	ErrPlayerNotFound = fmt.Errorf("%w: player", apperr.ErrNotFound)
+	ErrSelfRequest    = fmt.Errorf("%w: cannot send a friend request to yourself", apperr.ErrInvalid)
+	ErrSearchTooShort = fmt.Errorf("%w: search query must be at least %d characters", apperr.ErrInvalid, SearchMinLength)
+	ErrRequestExists  = fmt.Errorf("%w: friend request already sent", apperr.ErrConflict)
+	ErrIncomingExists = fmt.Errorf("%w: this player has already sent you a friend request", apperr.ErrConflict)
+	ErrAlreadyFriends = fmt.Errorf("%w: you are already friends", apperr.ErrConflict)
+	ErrCannotRequest  = fmt.Errorf("%w: cannot send a friend request to this player", apperr.ErrConflict)
+)
+
+// Repository зберігає зв'язки. Get шукає зв'язок пари в будь-якому напрямку.
+// Create повертає ErrRequestExists, якщо зв'язок цієї пари вже є.
+type Repository interface {
+	Get(ctx context.Context, a, b string) (Relation, bool, error)
+	Create(ctx context.Context, r Relation) error
+}
+
+// UserDirectory — доступ до гравців з модуля auth без прямої залежності від нього.
 type UserDirectory interface {
-	IDByNickname(ctx context.Context, nickname string) (string, error)
+	ByNickname(ctx context.Context, nickname string) (Player, error)
+	SearchByNickname(ctx context.Context, prefix string, limit int) ([]Player, error)
 }
 
 type Notifier interface {
@@ -49,8 +77,72 @@ func NewService(repo Repository, users UserDirectory, n Notifier, c clock.Clock)
 	return &Service{repo: repo, users: users, notifier: n, clock: c}
 }
 
-func (s *Service) SendRequest(ctx context.Context, from, nickname string) (Relation, error) {
-	return Relation{}, apperr.ErrNotImplemented
+// Search повертає гравців, чий нікнейм починається з query, крім самого гравця.
+func (s *Service) Search(ctx context.Context, viewer, query string) ([]Player, error) {
+	query, ok := text.Clean(query)
+	if !ok || utf8.RuneCountInString(query) < SearchMinLength {
+		return nil, ErrSearchTooShort
+	}
+	// беремо на одного більше: серед результатів може бути сам гравець
+	found, err := s.users.SearchByNickname(ctx, query, SearchLimit+1)
+	if err != nil {
+		return nil, err
+	}
+	players := make([]Player, 0, len(found))
+	for _, p := range found {
+		if p.ID == viewer {
+			continue
+		}
+		players = append(players, p)
+		if len(players) == SearchLimit {
+			break
+		}
+	}
+	return players, nil
+}
+
+// SendRequest надсилає запит у друзі гравцю з нікнеймом nickname (FR-SOC-01).
+// Запит собі й повторний запит відхиляються.
+func (s *Service) SendRequest(ctx context.Context, from, nickname string) (Relation, Player, error) {
+	to, err := s.users.ByNickname(ctx, strings.TrimSpace(nickname))
+	if err != nil {
+		return Relation{}, Player{}, err
+	}
+	if to.ID == from {
+		return Relation{}, Player{}, ErrSelfRequest
+	}
+
+	existing, found, err := s.repo.Get(ctx, from, to.ID)
+	if err != nil {
+		return Relation{}, Player{}, err
+	}
+	if found {
+		return Relation{}, Player{}, existsError(existing, from)
+	}
+
+	r := Relation{From: from, To: to.ID, Status: StatusPending, CreatedAt: s.clock.Now()}
+	if err := s.repo.Create(ctx, r); err != nil {
+		return Relation{}, Player{}, err
+	}
+	if s.notifier != nil {
+		s.notifier.FriendRequest(ctx, from, to.ID)
+	}
+	return r, to, nil
+}
+
+// existsError пояснює, чому новий запит неможливий, якщо зв'язок уже є.
+func existsError(r Relation, from string) error {
+	switch {
+	case r.Status == StatusAccepted:
+		return ErrAlreadyFriends
+	case r.Status == StatusPending && r.From == from:
+		return ErrRequestExists
+	case r.Status == StatusPending:
+		return ErrIncomingExists
+	default:
+		// блокування не розкриваємо
+		return ErrCannotRequest
+	}
 }
 
 func (s *Service) Accept(ctx context.Context, user, from string) error {

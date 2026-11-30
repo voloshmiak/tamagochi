@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,6 +52,30 @@ func (r PgUserRepository) ByNickname(ctx context.Context, nickname string) (User
 		return User{}, fmt.Errorf("%w (nickname %q)", err, nickname)
 	}
 	return u, nil
+}
+
+func (r PgUserRepository) SearchByNickname(ctx context.Context, prefix string, limit int) ([]User, error) {
+	rows, err := pg.Queries(ctx, r.Pool).SearchUsersByNickname(ctx, pgdb.SearchUsersByNicknameParams{
+		Prefix:     escapeLike(prefix),
+		MaxResults: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("search users: %w", err)
+	}
+	out := make([]User, 0, len(rows))
+	for _, row := range rows {
+		u, err := userOf(row, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, nil
+}
+
+// escapeLike екранує % і _ у тексті від користувача, щоб LIKE шукав їх як звичайні символи
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 func (r PgUserRepository) MarkEmailVerified(ctx context.Context, id string) error {

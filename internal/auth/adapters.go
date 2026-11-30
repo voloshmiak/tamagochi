@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -165,6 +166,25 @@ func (r *MemoryUserRepository) ByNickname(_ context.Context, nickname string) (U
 		return User{}, fmt.Errorf("%w (nickname %q)", err, nickname)
 	}
 	return u, nil
+}
+
+func (r *MemoryUserRepository) SearchByNickname(_ context.Context, prefix string, limit int) ([]User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	prefix = strings.ToLower(prefix)
+	var out []User
+	for _, u := range r.users {
+		if strings.HasPrefix(strings.ToLower(u.Nickname), prefix) {
+			out = append(out, u)
+		}
+	}
+	slices.SortFunc(out, func(a, b User) int {
+		return strings.Compare(strings.ToLower(a.Nickname), strings.ToLower(b.Nickname))
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 type MemoryVerificationRepository struct {

@@ -50,7 +50,23 @@
     "petExists": "You already have a pet.",
     "noItem": "Your backpack doesn't have the required item.",
     "waitSeconds": "Please wait {{s}} more s.",
-    "waitMinutes": "Please wait {{minutes}} more min."
+    "waitMinutes": "Please wait {{minutes}} more min.",
+      "playerNotFound": "No player with this nickname.",
+      "selfRequest": "You can't send a friend request to yourself.",
+      "searchTooShort": "Enter at least 2 characters.",
+      "requestExists": "You have already sent a request to this player.",
+      "incomingRequest": "This player has already sent you a friend request.",
+      "alreadyFriends": "You are already friends.",
+      "cannotRequest": "Couldn't send a request to this player."
+  },
+  "friends": {
+    "title": "Friends",
+    "search": "Find a player",
+    "searchPlaceholder": "Player nickname",
+    "searching": "Searching…",
+    "nobody": "Nobody found",
+    "add": "Add",
+    "sent": "Request sent"
   },
     "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."

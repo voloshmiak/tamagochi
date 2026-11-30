@@ -65,6 +65,8 @@ type UserRepository interface {
 	ByID(ctx context.Context, id string) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByNickname(ctx context.Context, nickname string) (User, error)
+	// SearchByNickname шукає гравців, чий нікнейм починається з prefix (без урахування регістру)
+	SearchByNickname(ctx context.Context, prefix string, limit int) ([]User, error)
 	MarkEmailVerified(ctx context.Context, id string) error
 }
 
