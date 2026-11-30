@@ -68,6 +68,33 @@ func (q *Queries) DeleteFriendRequest(ctx context.Context, arg DeleteFriendReque
 	return result.RowsAffected(), nil
 }
 
+const friendIDs = `-- name: FriendIDs :many
+SELECT CASE WHEN from_user = $1 THEN to_user ELSE from_user END::text AS friend_id
+FROM friendships
+WHERE status = 'accepted'
+  AND (from_user = $1 OR to_user = $1)
+`
+
+func (q *Queries) FriendIDs(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, friendIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var friend_id string
+		if err := rows.Scan(&friend_id); err != nil {
+			return nil, err
+		}
+		items = append(items, friend_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const friendshipBetween = `-- name: FriendshipBetween :one
 SELECT from_user, to_user, status, created_at FROM friendships
 WHERE (from_user = $1 AND to_user = $2)

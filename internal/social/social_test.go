@@ -47,6 +47,13 @@ func (f fakeUsers) SearchByNickname(_ context.Context, prefix string, limit int)
 	return out, nil
 }
 
+type fakePets map[string]PetSummary
+
+func (f fakePets) PetSummary(_ context.Context, ownerID string) (PetSummary, bool, error) {
+	p, ok := f[ownerID]
+	return p, ok, nil
+}
+
 type fakeNotifier struct {
 	sent []string
 }
@@ -56,14 +63,24 @@ func (n *fakeNotifier) FriendRequest(_ context.Context, from, to string) {
 }
 
 func newTestService() (*Service, *fakeNotifier) {
+	svc, _, n := newTestServiceWithRepo()
+	return svc, n
+}
+
+func newTestServiceWithRepo() (*Service, *MemoryRepository, *fakeNotifier) {
 	users := fakeUsers{players: []Player{
 		{ID: "u1", Nickname: "misha"},
 		{ID: "u2", Nickname: "olesya"},
 		{ID: "u3", Nickname: "oleg"},
+		{ID: "u4", Nickname: "petro"},
 	}}
+	pets := fakePets{
+		"u2": {Name: "Bublyk", Appearance: "cat", Stage: "baby", Satiety: 70, Mood: 15, Energy: 50, Cleanliness: 90},
+	}
+	repo := NewMemoryRepository()
 	n := &fakeNotifier{}
 	c := clock.NewManual(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
-	return NewService(NewMemoryRepository(), users, n, c), n
+	return NewService(repo, users, pets, n, c), repo, n
 }
 
 func TestSendRequest(t *testing.T) {
@@ -235,5 +252,85 @@ func TestDeclineUnknownRequest(t *testing.T) {
 
 	if err := svc.Decline(context.Background(), "u2", "u1"); !errors.Is(err, ErrNoRequest) {
 		t.Fatalf("err = %v, want ErrNoRequest", err)
+	}
+}
+
+func TestFriendListShowsAcceptedFriendsWithTheirPets(t *testing.T) {
+	svc, repo, _ := newTestServiceWithRepo()
+	ctx := context.Background()
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range []Relation{
+		{From: "u1", To: "u2", Status: StatusAccepted, CreatedAt: now}, // друг з улюбленцем
+		{From: "u3", To: "u1", Status: StatusAccepted, CreatedAt: now}, // друг без улюбленця, запит був від нього
+		{From: "u1", To: "u4", Status: StatusPending, CreatedAt: now},  // ще не друг
+	} {
+		if err := repo.Create(ctx, r); err != nil {
+			t.Fatalf("create relation: %v", err)
+		}
+	}
+
+	friends, err := svc.FriendList(ctx, "u1")
+	if err != nil {
+		t.Fatalf("friend list: %v", err)
+	}
+	if len(friends) != 2 {
+		t.Fatalf("friends = %+v, want 2", friends)
+	}
+	// за алфавітом: oleg, olesya
+	if friends[0].Nickname != "oleg" || friends[0].Pet != nil {
+		t.Fatalf("first friend = %+v, want oleg without pet", friends[0])
+	}
+	if friends[1].Nickname != "olesya" || friends[1].Pet == nil || friends[1].Pet.Name != "Bublyk" || friends[1].Pet.Mood != 15 {
+		t.Fatalf("second friend = %+v, want olesya with Bublyk", friends[1])
+	}
+}
+
+func TestFriendListAfterAccept(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if friends, _ := svc.FriendList(ctx, "u1"); len(friends) != 0 {
+		t.Fatalf("pending request must not be in the friend list: %+v", friends)
+	}
+	if err := svc.Accept(ctx, "u2", "u1"); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	// дружба видна обом
+	for _, user := range []string{"u1", "u2"} {
+		if friends, _ := svc.FriendList(ctx, user); len(friends) != 1 {
+			t.Fatalf("friends of %s = %+v, want 1", user, friends)
+		}
+	}
+}
+
+func TestFriendListIsEmptyWithoutFriends(t *testing.T) {
+	svc, _ := newTestService()
+
+	friends, err := svc.FriendList(context.Background(), "u1")
+	if err != nil {
+		t.Fatalf("friend list: %v", err)
+	}
+	if len(friends) != 0 {
+		t.Fatalf("friends = %+v, want none", friends)
+	}
+}
+
+func TestAreFriends(t *testing.T) {
+	svc, repo, _ := newTestServiceWithRepo()
+	ctx := context.Background()
+	if err := repo.Create(ctx, Relation{From: "u1", To: "u2", Status: StatusAccepted}); err != nil {
+		t.Fatalf("create relation: %v", err)
+	}
+	if err := repo.Create(ctx, Relation{From: "u1", To: "u3", Status: StatusPending}); err != nil {
+		t.Fatalf("create relation: %v", err)
+	}
+
+	if ok, _ := svc.AreFriends(ctx, "u2", "u1"); !ok {
+		t.Fatalf("u1 and u2 should be friends")
+	}
+	if ok, _ := svc.AreFriends(ctx, "u1", "u3"); ok {
+		t.Fatalf("pending request is not a friendship")
 	}
 }

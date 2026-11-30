@@ -38,7 +38,7 @@ function feelingOf(stats: Stats): Feeling {
   return value < LOW ? state : "happy";
 }
 
-function statusOf(stats: Stats): "great" | "ok" | "bad" {
+export function statusOf(stats: Stats): "great" | "ok" | "bad" {
   const avg = (stats.satiety + stats.mood + stats.energy + stats.cleanliness) / 4;
   return avg >= 75 ? "great" : avg >= 40 ? "ok" : "bad";
 }
@@ -284,6 +284,8 @@ function Decor() {
     </div>
   );
 }
+
+
 
 function CreatePet() {
   const { t } = useTranslation();
