@@ -46,3 +46,31 @@ func (r PgRepository) Create(ctx context.Context, rel Relation) error {
 	}
 	return nil
 }
+
+func (r PgRepository) Incoming(ctx context.Context, user string) ([]Relation, error) {
+	rows, err := pg.Queries(ctx, r.Pool).IncomingFriendRequests(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("load friend requests: %w", err)
+	}
+	out := make([]Relation, len(rows))
+	for i, row := range rows {
+		out[i] = Relation{From: row.FromUser, To: row.ToUser, Status: Status(row.Status), CreatedAt: row.CreatedAt}
+	}
+	return out, nil
+}
+
+func (r PgRepository) AcceptRequest(ctx context.Context, from, to string) (bool, error) {
+	n, err := pg.Queries(ctx, r.Pool).AcceptFriendRequest(ctx, pgdb.AcceptFriendRequestParams{FromUser: from, ToUser: to})
+	if err != nil {
+		return false, fmt.Errorf("accept friend request: %w", err)
+	}
+	return n > 0, nil
+}
+
+func (r PgRepository) DeleteRequest(ctx context.Context, from, to string) (bool, error) {
+	n, err := pg.Queries(ctx, r.Pool).DeleteFriendRequest(ctx, pgdb.DeleteFriendRequestParams{FromUser: from, ToUser: to})
+	if err != nil {
+		return false, fmt.Errorf("delete friend request: %w", err)
+	}
+	return n > 0, nil
+}

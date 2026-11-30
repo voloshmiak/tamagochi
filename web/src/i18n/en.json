@@ -57,7 +57,8 @@
       "requestExists": "You have already sent a request to this player.",
       "incomingRequest": "This player has already sent you a friend request.",
       "alreadyFriends": "You are already friends.",
-      "cannotRequest": "Couldn't send a request to this player."
+      "cannotRequest": "Couldn't send a request to this player.",
+      "requestGone": "This request is no longer active."
   },
   "friends": {
     "title": "Friends",
@@ -66,7 +67,11 @@
     "searching": "Searching…",
     "nobody": "Nobody found",
     "add": "Add",
-    "sent": "Request sent"
+    "sent": "Request sent",
+    "requests": "Friend requests",
+    "accept": "Accept",
+    "acceptFrom": "Accept request from {{name}}",
+    "declineFrom": "Decline request from {{name}}"
   },
     "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."

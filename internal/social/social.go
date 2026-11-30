@@ -2,6 +2,7 @@ package social
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -39,6 +40,12 @@ type Player struct {
 	Nickname string
 }
 
+// IncomingRequest — запит у друзі, який гравець отримав і ще не розглянув.
+type IncomingRequest struct {
+	From      Player
+	CreatedAt time.Time
+}
+
 var (
 	ErrPlayerNotFound = fmt.Errorf("%w: player", apperr.ErrNotFound)
 	ErrSelfRequest    = fmt.Errorf("%w: cannot send a friend request to yourself", apperr.ErrInvalid)
@@ -47,6 +54,7 @@ var (
 	ErrIncomingExists = fmt.Errorf("%w: this player has already sent you a friend request", apperr.ErrConflict)
 	ErrAlreadyFriends = fmt.Errorf("%w: you are already friends", apperr.ErrConflict)
 	ErrCannotRequest  = fmt.Errorf("%w: cannot send a friend request to this player", apperr.ErrConflict)
+	ErrNoRequest      = fmt.Errorf("%w: friend request", apperr.ErrNotFound)
 )
 
 // Repository зберігає зв'язки. Get шукає зв'язок пари в будь-якому напрямку.
@@ -54,10 +62,17 @@ var (
 type Repository interface {
 	Get(ctx context.Context, a, b string) (Relation, bool, error)
 	Create(ctx context.Context, r Relation) error
+	// Incoming повертає запити, надіслані гравцю user, які ще очікують відповіді (новіші першими)
+	Incoming(ctx context.Context, user string) ([]Relation, error)
+	// AcceptRequest робить очікуваний запит from → to дружбою; false, якщо такого запиту немає
+	AcceptRequest(ctx context.Context, from, to string) (bool, error)
+	// DeleteRequest видаляє очікуваний запит from → to; false, якщо такого запиту немає
+	DeleteRequest(ctx context.Context, from, to string) (bool, error)
 }
 
 // UserDirectory — доступ до гравців з модуля auth без прямої залежності від нього.
 type UserDirectory interface {
+	ByID(ctx context.Context, id string) (Player, error)
 	ByNickname(ctx context.Context, nickname string) (Player, error)
 	SearchByNickname(ctx context.Context, prefix string, limit int) ([]Player, error)
 }
@@ -145,12 +160,49 @@ func existsError(r Relation, from string) error {
 	}
 }
 
-func (s *Service) Accept(ctx context.Context, user, from string) error {
-	return apperr.ErrNotImplemented
+// IncomingRequests повертає запити в друзі, які гравець отримав (FR-SOC-02).
+func (s *Service) IncomingRequests(ctx context.Context, user string) ([]IncomingRequest, error) {
+	relations, err := s.repo.Incoming(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	requests := make([]IncomingRequest, 0, len(relations))
+	for _, r := range relations {
+		from, err := s.users.ByID(ctx, r.From)
+		if errors.Is(err, ErrPlayerNotFound) {
+			continue // акаунт відправника видалили
+		}
+		if err != nil {
+			return nil, err
+		}
+		requests = append(requests, IncomingRequest{From: from, CreatedAt: r.CreatedAt})
+	}
+	return requests, nil
 }
 
-func (s *Service) Decline(ctx context.Context, user, other string) error {
-	return apperr.ErrNotImplemented
+// Accept приймає запит у друзі, який гравець from надіслав гравцю user (FR-SOC-02).
+// Прийняти можна лише запит, адресований собі.
+func (s *Service) Accept(ctx context.Context, user, from string) error {
+	ok, err := s.repo.AcceptRequest(ctx, from, user)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNoRequest
+	}
+	return nil
+}
+
+// Decline відхиляє запит від гравця from. Запис видаляється, тож пізніше from зможе надіслати запит знову.
+func (s *Service) Decline(ctx context.Context, user, from string) error {
+	ok, err := s.repo.DeleteRequest(ctx, from, user)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNoRequest
+	}
+	return nil
 }
 
 func (s *Service) Remove(ctx context.Context, user, friend string) error {

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
 import { Panel } from "../../components/Panel";
+import { IncomingRequests } from "./IncomingRequests";
 
 export function FriendsPanel() {
     const { t } = useTranslation();
@@ -33,6 +34,7 @@ export function FriendsPanel() {
 
     return (
         <Panel title={`👥 ${t("friends.title")}`}>
+            <IncomingRequests />
             <form onSubmit={onSearch} className="flex gap-2">
                 <input
                     className="field"

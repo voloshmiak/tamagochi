@@ -16,6 +16,15 @@ type fakeUsers struct {
 	players []Player
 }
 
+func (f fakeUsers) ByID(_ context.Context, id string) (Player, error) {
+	for _, p := range f.players {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return Player{}, ErrPlayerNotFound
+}
+
 func (f fakeUsers) ByNickname(_ context.Context, nickname string) (Player, error) {
 	for _, p := range f.players {
 		if strings.EqualFold(p.Nickname, nickname) {
@@ -138,5 +147,93 @@ func TestSearchNeedsTwoCharacters(t *testing.T) {
 	_, err := svc.Search(context.Background(), "u1", " o ")
 	if !errors.Is(err, ErrSearchTooShort) {
 		t.Fatalf("err = %v, want ErrSearchTooShort", err)
+	}
+}
+
+func TestIncomingRequests(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	for _, r := range [][2]string{{"u1", "olesya"}, {"u3", "olesya"}, {"u1", "oleg"}} {
+		if _, _, err := svc.SendRequest(ctx, r[0], r[1]); err != nil {
+			t.Fatalf("send %v: %v", r, err)
+		}
+	}
+
+	requests, err := svc.IncomingRequests(ctx, "u2")
+	if err != nil {
+		t.Fatalf("incoming: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("requests = %+v, want 2 (from misha and oleg)", requests)
+	}
+	for _, r := range requests {
+		if r.From.Nickname != "misha" && r.From.Nickname != "oleg" {
+			t.Fatalf("unexpected request from %q", r.From.Nickname)
+		}
+	}
+}
+
+func TestAcceptRequest(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+
+	if err := svc.Accept(ctx, "u2", "u1"); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if requests, _ := svc.IncomingRequests(ctx, "u2"); len(requests) != 0 {
+		t.Fatalf("accepted request is still incoming: %+v", requests)
+	}
+	// тепер вони друзі: новий запит у будь-якому напрямку відхиляється
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); !errors.Is(err, ErrAlreadyFriends) {
+		t.Fatalf("err = %v, want ErrAlreadyFriends", err)
+	}
+	if _, _, err := svc.SendRequest(ctx, "u2", "misha"); !errors.Is(err, ErrAlreadyFriends) {
+		t.Fatalf("err = %v, want ErrAlreadyFriends", err)
+	}
+	// прийняти вдруге не можна
+	if err := svc.Accept(ctx, "u2", "u1"); !errors.Is(err, ErrNoRequest) {
+		t.Fatalf("second accept err = %v, want ErrNoRequest", err)
+	}
+}
+
+func TestSenderCannotAcceptOwnRequest(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+
+	err := svc.Accept(ctx, "u1", "u2")
+	if !errors.Is(err, ErrNoRequest) || !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNoRequest", err)
+	}
+}
+
+func TestDeclineAllowsNewRequestLater(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+
+	if err := svc.Decline(ctx, "u2", "u1"); err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	if requests, _ := svc.IncomingRequests(ctx, "u2"); len(requests) != 0 {
+		t.Fatalf("declined request is still incoming: %+v", requests)
+	}
+	if _, _, err := svc.SendRequest(ctx, "u1", "olesya"); err != nil {
+		t.Fatalf("request after decline: %v", err)
+	}
+}
+
+func TestDeclineUnknownRequest(t *testing.T) {
+	svc, _ := newTestService()
+
+	if err := svc.Decline(context.Background(), "u2", "u1"); !errors.Is(err, ErrNoRequest) {
+		t.Fatalf("err = %v, want ErrNoRequest", err)
 	}
 }

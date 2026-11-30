@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+const acceptFriendRequest = `-- name: AcceptFriendRequest :execrows
+UPDATE friendships SET status = 'accepted'
+WHERE from_user = $1 AND to_user = $2 AND status = 'pending'
+`
+
+type AcceptFriendRequestParams struct {
+	FromUser string
+	ToUser   string
+}
+
+func (q *Queries) AcceptFriendRequest(ctx context.Context, arg AcceptFriendRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, acceptFriendRequest, arg.FromUser, arg.ToUser)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createFriendship = `-- name: CreateFriendship :exec
 INSERT INTO friendships (from_user, to_user, status, created_at)
 VALUES ($1, $2, $3, $4)
@@ -30,6 +48,24 @@ func (q *Queries) CreateFriendship(ctx context.Context, arg CreateFriendshipPara
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const deleteFriendRequest = `-- name: DeleteFriendRequest :execrows
+DELETE FROM friendships
+WHERE from_user = $1 AND to_user = $2 AND status = 'pending'
+`
+
+type DeleteFriendRequestParams struct {
+	FromUser string
+	ToUser   string
+}
+
+func (q *Queries) DeleteFriendRequest(ctx context.Context, arg DeleteFriendRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFriendRequest, arg.FromUser, arg.ToUser)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const friendshipBetween = `-- name: FriendshipBetween :one
@@ -53,4 +89,35 @@ func (q *Queries) FriendshipBetween(ctx context.Context, arg FriendshipBetweenPa
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const incomingFriendRequests = `-- name: IncomingFriendRequests :many
+SELECT from_user, to_user, status, created_at FROM friendships
+WHERE to_user = $1 AND status = 'pending'
+ORDER BY created_at DESC
+`
+
+func (q *Queries) IncomingFriendRequests(ctx context.Context, toUser string) ([]Friendship, error) {
+	rows, err := q.db.Query(ctx, incomingFriendRequests, toUser)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Friendship{}
+	for rows.Next() {
+		var i Friendship
+		if err := rows.Scan(
+			&i.FromUser,
+			&i.ToUser,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

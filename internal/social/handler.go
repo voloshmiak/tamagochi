@@ -46,3 +46,32 @@ func (h *Handler) SendFriendRequest(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: rel.CreatedAt,
 	})
 }
+
+func (h *Handler) ListFriendRequests(w http.ResponseWriter, r *http.Request) {
+	requests, err := h.svc.IncomingRequests(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.IncomingFriendRequestList{Requests: make([]oapi.IncomingFriendRequest, len(requests))}
+	for i, req := range requests {
+		out.Requests[i] = oapi.IncomingFriendRequest{From: playerView(req.From), CreatedAt: req.CreatedAt}
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) AcceptFriendRequest(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Accept(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) DeclineFriendRequest(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Decline(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

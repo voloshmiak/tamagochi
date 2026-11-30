@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tamagotchi API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Contract between the PWA and the Go backend (NFR-MNT-01). This file is the single
     source of truth: the Go server interface (`internal/api/oapi`) and the TypeScript
@@ -263,6 +263,13 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
   /friends/requests:
+    get:
+      operationId: listFriendRequests
+      tags: [ social ]
+      summary: Friend requests the player received and has not answered yet, newest first (FR-SOC-02)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/IncomingFriendRequestList" } } } }
+        "401": { $ref: "#/components/responses/Error" }
     post:
       operationId: sendFriendRequest
       tags: [social]
@@ -279,6 +286,28 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /friends/requests/{userId}/accept:
+    post:
+      operationId: acceptFriendRequest
+      tags: [ social ]
+      summary: Accept the friend request that the player `userId` sent you (FR-SOC-02)
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "204": { description: Accepted, you are friends now }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /friends/requests/{userId}/decline:
+    post:
+      operationId: declineFriendRequest
+      tags: [ social ]
+      summary: Decline the friend request that the player `userId` sent you; they can send a new one later (FR-SOC-02)
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "204": { description: Declined }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 
 components:
   parameters:
@@ -505,3 +534,16 @@ components:
       properties:
         to: { $ref: "#/components/schemas/Player" }
         createdAt: { type: string, format: date-time }
+    IncomingFriendRequest:
+      type: object
+      required: [ from, createdAt ]
+      properties:
+        from: { $ref: "#/components/schemas/Player" }
+        createdAt: { type: string, format: date-time }
+    IncomingFriendRequestList:
+      type: object
+      required: [ requests ]
+      properties:
+        requests:
+          type: array
+          items: { $ref: "#/components/schemas/IncomingFriendRequest" }
