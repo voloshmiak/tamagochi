@@ -4,6 +4,13 @@ import { initReactI18next } from "react-i18next";
 import en from "./en.json";
 import uk from "./uk.json";
 
+function applyLanguage(lng: string) {
+  document.documentElement.lang = lng.split("-")[0];
+  document.title = i18n.t("brand");
+}
+
+i18n.on("languageChanged", applyLanguage);
+
 void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -15,9 +22,5 @@ void i18n
     interpolation: { escapeValue: false },
     detection: { order: ["localStorage", "navigator"], caches: ["localStorage"] },
   });
-
-i18n.on("languageChanged", (lng) => {
-  document.documentElement.lang = lng.split("-")[0];
-});
 
 export default i18n;

@@ -71,7 +71,7 @@ export function NotificationSettings() {
           ? t("diary.pushOff")
           : name === "SecurityError" || /SSL|certificate/i.test(message)
             ? t("diary.pushCert")
-            : message,
+            : t("errors.generic"),
       );
     }
   };
