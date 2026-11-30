@@ -8,6 +8,7 @@ import { OfflineBanner } from "./components/OfflineBanner";
 import { clearOfflineData } from "./features/offline/offline";
 import { HomePage } from "./features/home/HomePage";
 import { useUI } from "./store/ui";
+import { useRealtime } from "./features/realtime/useRealtime";
 
 const loadAuth = () => import("./features/auth/AuthForm");
 const loadShop = () => import("./features/shop/ShopPage");
@@ -23,6 +24,7 @@ export function App() {
   const qc = useQueryClient();
   const tab = useUI((s) => s.tab);
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  useRealtime(!!me.data);
   const pet = useQuery({ queryKey: ["pet"], queryFn: api.myPet, retry: false, enabled: !!me.data });
   const hasPet = !!pet.data;
   const logout = useMutation({
