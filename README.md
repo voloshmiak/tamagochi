@@ -14,7 +14,7 @@
 | Дані | PostgreSQL 17 (pgx/v5, sqlc, міграції goose), Redis 7 (go-redis: refresh-сесії, rate limit, pub/sub, черга asynq) |
 | Фонові задачі | asynq (pet-engine), Web Push (webpush-go, VAPID), OAuth 2.0 (golang.org/x/oauth2) |
 | Фронтенд | React 18, Vite, TypeScript, Tailwind, TanStack Query, Zustand, i18next, openapi-fetch + openapi-typescript |
-| Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions (CI і CD), GHCR, Hetzner Cloud |
+| Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions (CI і CD), GHCR, Azure (Azure for Students) |
 | Заплановано | WebSocket |
 
 ## Архітектура
@@ -308,16 +308,18 @@ go run ./cmd/api                    # міграції застосуються 
 | NFR-SC-02 Stateless API (SCRUM-65) | Сесії, rate limit, pub/sub, OAuth-state і черга — у Redis/cookie; поза `dev` API не стартує без `DATABASE_URL` і `REDIS_URL`; Compose запускає 2 репліки, Caddy розподіляє запити (`dynamic a`, round robin) | Зупиніть одну репліку (`docker stop tamagochi-api-1`): `GET /me` і `/auth/refresh` працюють далі |
 | NFR-REL-04 Повтори до 5 разів (SCRUM-68) | 5 спроб із затримкою 10 с, 20 с, 40 с, 80 с; після п'ятої невдачі задача в архіві asynq (`asynq:{…}:archived`), метрика `outcome="dead"` | Підписка з недоступним endpoint: у лозі pet-engine `attempt=1…4`, потім `task moved to dead queue` |
 
-## Деплой (Hetzner Cloud, CD через GitHub Actions)
+## Деплой (Azure, CD через GitHub Actions)
 
-Уся система працює на одному хмарному вузлі (Лаб. 2, рис. 3): віртуальна машина Hetzner Cloud з Ubuntu 24.04 і Docker Compose.
+Уся система працює на одному хмарному вузлі (Лаб. 2, рис. 3): віртуальна машина Azure (підписка Azure for Students, регіон Sweden Central, розмір `Standard_B2ts_v2`: 2 vCPU, 1 ГБ RAM + 2 ГБ swap) з Ubuntu 24.04 і Docker Compose. Застосунок доступний за адресою https://20-91-253-172.sslip.io (безкоштовний DNS sslip.io, сертифікат Let's Encrypt).
 
 ```
-Інтернет ──80/443──▶ caddy (HTTPS, Let's Encrypt, статика) ──▶ api ×2 ──▶ postgres
-                                                                   └──▶ redis ◀── pet-engine
+Інтернет ──80/443──▶ caddy (HTTPS, Let's Encrypt, статика) ──▶ api ──▶ postgres
+                                                               └──▶ redis ◀── pet-engine
 ```
 
-Назовні відкриті лише 80 і 443 (Caddy); `api`, `postgres`, `redis` і метрики `pet-engine` доступні тільки всередині мережі Compose. Конфігурація — [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml).
+Назовні відкриті лише 22 (SSH за ключем), 80 і 443; `api`, `postgres`, `redis` і метрики `pet-engine` доступні тільки всередині мережі Compose. Конфігурація — [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml). Через 1 ГБ пам'яті на сервері запущено одну репліку API (`API_REPLICAS=1`); на більшій машині кількість реплік змінюється однією змінною в `.env`.
+
+Схема не прив'язана до Azure: підійде будь-яка віртуальна машина з Ubuntu 24.04 (Hetzner, DigitalOcean, Oracle Cloud), змінюються лише кроки створення сервера. Fly.io не обрано, бо там немає Docker Compose, а PostgreSQL і Redis довелося б розгортати окремими застосунками, що не відповідає діаграмі розгортання.
 
 **Як іде деплой** ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)):
 
@@ -330,40 +332,46 @@ go run ./cmd/api                    # міграції застосуються 
 
 ### Перше налаштування
 
-1. **Сервер.** Створіть у Hetzner Cloud сервер з Ubuntu 24.04 (вистачить найменшого тарифу) і додайте свій SSH-ключ.
-2. **Ключ для деплою.** Локально: `ssh-keygen -t ed25519 -f tamagochi_deploy -C github-actions`, на питання про passphrase двічі натисніть Enter (GitHub Actions не зможе ввести пароль). Публічна частина — `tamagochi_deploy.pub`, приватна — `tamagochi_deploy`. Обидва файли не комітьте.
-3. **Підготовка сервера:**
-   ```bash
-   scp deploy/setup-server.sh root@<IP>:
-   ssh root@<IP> "bash setup-server.sh '$(cat tamagochi_deploy.pub)'"
+1. **Сервер.** У порталі Azure: Віртуальні машини → Створити → Ubuntu Server 24.04 LTS x64 Gen2, користувач `azureuser`, вхід за SSH-ключем, порти 22, 80, 443, автовимкнення вимкнене. Підписка Azure for Students дозволяє лише кілька регіонів (у нас: Sweden Central, Switzerland North, Austria East, Belgium Central, Denmark East); архітектура лише x64.
+2. **Ключ для деплою.** Локально: `ssh-keygen -t ed25519 -f ~/.ssh/tamagochi_deploy -C github-actions`, на питання про passphrase двічі Enter (GitHub Actions не зможе ввести пароль). Ключі не комітьте.
+3. **Підготовка сервера** (PowerShell):
+   ```powershell
+   $IP = "<IP>"
+   scp deploy/setup-server.sh "azureuser@${IP}:"
+   $pub = Get-Content "$HOME\.ssh\tamagochi_deploy.pub"
+   ssh "azureuser@$IP" "sed -i 's/\r$//' setup-server.sh && sudo NEEDRESTART_MODE=a bash setup-server.sh '$pub'"
+   # swap для машин з 1 ГБ пам'яті
+   ssh "azureuser@$IP" "sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab"
    ```
    Скрипт [deploy/setup-server.sh](deploy/setup-server.sh) ставить Docker, створює користувача `deploy`, теку `/opt/tamagochi` і вмикає фаєрвол (SSH, 80, 443).
-4. **`.env` на сервері.** Скопіюйте [deploy/.env.production.example](deploy/.env.production.example) у `/opt/tamagochi/.env` (власник `deploy`) і заповніть. Без домену підійде `<IP через дефіси>.sslip.io`. Секрети: `openssl rand -hex 32`.
-5. **GitHub.** Settings → Environments → створіть `production` і додайте:
+4. **`.env` на сервері.** Створіть `/opt/tamagochi/.env` за зразком [deploy/.env.production.example](deploy/.env.production.example) (власник `deploy`, права `600`). Адреса без домену — `<IP через дефіси>.sslip.io`; `TLS_ISSUER` — справжній email (Let's Encrypt відхиляє `example.com`); секрети — `openssl rand -hex 32`.
+5. **GitHub.** Settings → Secrets and variables → Actions:
 
    | Тип | Назва | Значення |
    |---|---|---|
    | secret | `SSH_HOST` | IP сервера |
    | secret | `SSH_USER` | `deploy` |
    | secret | `SSH_PRIVATE_KEY` | вміст `tamagochi_deploy` |
-   | secret | `SSH_KNOWN_HOSTS` | вивід `ssh-keyscan <IP>` |
+   | secret | `SSH_KNOWN_HOSTS` | рядок сервера з `~/.ssh/known_hosts` або вивід `ssh-keyscan <IP>` |
    | variable | `PUBLIC_URL` | `https://…` як у `.env` (для перевірки після деплою) |
 
-   В environment можна ввімкнути Required reviewers — тоді кожен деплой чекатиме підтвердження.
 6. **Перший деплой:** Actions → Deploy → Run workflow. Через кілька хвилин застосунок відкривається за `PUBLIC_URL`.
 
 ### Обслуговування
 
+Тека `/opt/tamagochi` належить користувачу `deploy` і закрита для інших (там `.env` із секретами), тому з `azureuser` команди виконуються через `sudo`:
+
 ```bash
-ssh deploy@<IP>
-cd /opt/tamagochi
-docker compose ps                       # стан контейнерів
-docker compose logs -f api              # логи
+ssh azureuser@<IP>
+sudo bash -c 'cd /opt/tamagochi && docker compose ps'              # стан контейнерів
+sudo bash -c 'cd /opt/tamagochi && docker compose logs -f api'     # логи
 # відкат на попередню версію (тег — SHA коміту, образи лишаються в GHCR)
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .env && docker compose up -d --wait
+sudo bash -c "cd /opt/tamagochi && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .env && docker compose up -d --wait"
 # резервна копія БД
-docker compose exec -T postgres pg_dump -U tamagochi tamagochi | gzip > backup-$(date +%F).sql.gz
+sudo bash -c 'cd /opt/tamagochi && docker compose exec -T postgres pg_dump -U tamagochi tamagochi' | gzip > backup-$(date +%F).sql.gz
 ```
+
+Без SMTP посилання підтвердження email пишеться в лог `api`: `sudo bash -c 'cd /opt/tamagochi && docker compose logs api' | grep -i verification`.
 
 ## Команда та ролі
 
