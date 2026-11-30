@@ -14,7 +14,7 @@
 | Дані | PostgreSQL 17 (pgx/v5, sqlc, міграції goose), Redis 7 (go-redis: refresh-сесії, rate limit, pub/sub, черга asynq) |
 | Фонові задачі | asynq (pet-engine), Web Push (webpush-go, VAPID), OAuth 2.0 (golang.org/x/oauth2) |
 | Фронтенд | React 18, Vite, TypeScript, Tailwind, TanStack Query, Zustand, i18next, openapi-fetch + openapi-typescript |
-| Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions |
+| Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions (CI і CD), GHCR, Hetzner Cloud |
 | Заплановано | WebSocket |
 
 ## Архітектура
@@ -56,7 +56,7 @@ tamagochi/
 │       ├── text/            #   перевірка тексту від користувача
 │       └── tx/              #   TxManager і хуки після COMMIT
 ├── api/openapi.yaml         # контракт API (NFR-MNT-01)
-├── deploy/                  # Caddyfile і образ Caddy зі зібраним фронтендом
+├── deploy/                  # Caddyfile, образ Caddy, продакшн-compose і скрипт підготовки сервера
 ├── web/                     # фронтенд (React + Vite + TS)
 ├── docker-compose.yml       # уся система однією командою (NFR-MNT-06)
 ├── sqlc.yaml                # конфігурація генерації коду з SQL
@@ -307,6 +307,63 @@ go run ./cmd/api                    # міграції застосуються 
 | FR-NOT-05 Не більше 5 push на добу (SCRUM-64) | Лічильник `notify:daily:<user>:<дата в поясі гравця>` у Redis; 6-й push пропускається (`daily_limit`), слот повертається, якщо доставка не вдалася | Ключ `notify:daily:*` у Redis |
 | NFR-SC-02 Stateless API (SCRUM-65) | Сесії, rate limit, pub/sub, OAuth-state і черга — у Redis/cookie; поза `dev` API не стартує без `DATABASE_URL` і `REDIS_URL`; Compose запускає 2 репліки, Caddy розподіляє запити (`dynamic a`, round robin) | Зупиніть одну репліку (`docker stop tamagochi-api-1`): `GET /me` і `/auth/refresh` працюють далі |
 | NFR-REL-04 Повтори до 5 разів (SCRUM-68) | 5 спроб із затримкою 10 с, 20 с, 40 с, 80 с; після п'ятої невдачі задача в архіві asynq (`asynq:{…}:archived`), метрика `outcome="dead"` | Підписка з недоступним endpoint: у лозі pet-engine `attempt=1…4`, потім `task moved to dead queue` |
+
+## Деплой (Hetzner Cloud, CD через GitHub Actions)
+
+Уся система працює на одному хмарному вузлі (Лаб. 2, рис. 3): віртуальна машина Hetzner Cloud з Ubuntu 24.04 і Docker Compose.
+
+```
+Інтернет ──80/443──▶ caddy (HTTPS, Let's Encrypt, статика) ──▶ api ×2 ──▶ postgres
+                                                                   └──▶ redis ◀── pet-engine
+```
+
+Назовні відкриті лише 80 і 443 (Caddy); `api`, `postgres`, `redis` і метрики `pet-engine` доступні тільки всередині мережі Compose. Конфігурація — [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml).
+
+**Як іде деплой** ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)):
+
+1. Злиття в `main` → CI (лінтер, тести, збірка). Деплой стартує лише після успішного CI; ще його можна запустити вручну: Actions → Deploy → Run workflow.
+2. GitHub Actions збирає образи `tamagochi-api` (API і pet-engine) і `tamagochi-caddy` (Caddy + зібраний фронтенд) і публікує їх у GitHub Container Registry з тегами `<12 символів SHA коміту>` і `latest`.
+3. Копіює `docker-compose.prod.yml` на сервер, записує новий `IMAGE_TAG` у серверний `.env`, виконує `docker compose pull` і `docker compose up -d --wait` (деплой падає, якщо контейнери не стали healthy за 3 хв). Міграції застосовує сам API під час старту.
+4. Перевіряє `PUBLIC_URL/healthz`.
+
+Секрети застосунку (`JWT_SECRET`, пароль БД, ключі VAPID, OAuth, SMTP) зберігаються лише в `/opt/tamagochi/.env` на сервері й у GitHub не потрапляють. У GitHub — лише доступ по SSH.
+
+### Перше налаштування
+
+1. **Сервер.** Створіть у Hetzner Cloud сервер з Ubuntu 24.04 (вистачить найменшого тарифу) і додайте свій SSH-ключ.
+2. **Ключ для деплою.** Локально: `ssh-keygen -t ed25519 -f tamagochi_deploy -C github-actions`, на питання про passphrase двічі натисніть Enter (GitHub Actions не зможе ввести пароль). Публічна частина — `tamagochi_deploy.pub`, приватна — `tamagochi_deploy`. Обидва файли не комітьте.
+3. **Підготовка сервера:**
+   ```bash
+   scp deploy/setup-server.sh root@<IP>:
+   ssh root@<IP> "bash setup-server.sh '$(cat tamagochi_deploy.pub)'"
+   ```
+   Скрипт [deploy/setup-server.sh](deploy/setup-server.sh) ставить Docker, створює користувача `deploy`, теку `/opt/tamagochi` і вмикає фаєрвол (SSH, 80, 443).
+4. **`.env` на сервері.** Скопіюйте [deploy/.env.production.example](deploy/.env.production.example) у `/opt/tamagochi/.env` (власник `deploy`) і заповніть. Без домену підійде `<IP через дефіси>.sslip.io`. Секрети: `openssl rand -hex 32`.
+5. **GitHub.** Settings → Environments → створіть `production` і додайте:
+
+   | Тип | Назва | Значення |
+   |---|---|---|
+   | secret | `SSH_HOST` | IP сервера |
+   | secret | `SSH_USER` | `deploy` |
+   | secret | `SSH_PRIVATE_KEY` | вміст `tamagochi_deploy` |
+   | secret | `SSH_KNOWN_HOSTS` | вивід `ssh-keyscan <IP>` |
+   | variable | `PUBLIC_URL` | `https://…` як у `.env` (для перевірки після деплою) |
+
+   В environment можна ввімкнути Required reviewers — тоді кожен деплой чекатиме підтвердження.
+6. **Перший деплой:** Actions → Deploy → Run workflow. Через кілька хвилин застосунок відкривається за `PUBLIC_URL`.
+
+### Обслуговування
+
+```bash
+ssh deploy@<IP>
+cd /opt/tamagochi
+docker compose ps                       # стан контейнерів
+docker compose logs -f api              # логи
+# відкат на попередню версію (тег — SHA коміту, образи лишаються в GHCR)
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .env && docker compose up -d --wait
+# резервна копія БД
+docker compose exec -T postgres pg_dump -U tamagochi tamagochi | gzip > backup-$(date +%F).sql.gz
+```
 
 ## Команда та ролі
 
