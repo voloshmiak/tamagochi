@@ -17,6 +17,9 @@ interface UIState {
   toggleSound: () => void;
   volume: number;
   setVolume: (v: number) => void;
+  /** null — як у системі (prefers-reduced-motion) */
+  reduceMotion: boolean | null;
+  setReduceMotion: (v: boolean) => void;
 
   berries: number;
   addBerries: (n: number) => void;
@@ -40,6 +43,8 @@ export const useUI = create<UIState>()(
       toggleSound: () => set((s) => ({ sound: !s.sound })),
       volume: 0.15,
       setVolume: (volume) => set({ volume }),
+      reduceMotion: null,
+      setReduceMotion: (reduceMotion) => set({ reduceMotion }),
 
       berries: DEMO.berries,
       addBerries: (n) => set((s) => ({ berries: s.berries + n })),
@@ -79,6 +84,7 @@ export const useUI = create<UIState>()(
       partialize: (s) => ({
         sound: s.sound,
         volume: s.volume,
+        reduceMotion: s.reduceMotion,
         berries: s.berries,
         owned: s.owned,
         questDay: s.questDay,
