@@ -14,6 +14,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/app"
 	"github.com/voloshmiak/tamagochi/internal/config"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
+	"github.com/voloshmiak/tamagochi/internal/platform/logx"
 )
 
 const usage = `usage: pet-engine [command]
@@ -24,7 +25,7 @@ commands:
   vapid   print a new VAPID key pair for web push`
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	logx.Setup("pet-engine")
 	if err := run(os.Args[1:]); err != nil {
 		slog.Error("pet-engine stopped", "err", err)
 		os.Exit(1)

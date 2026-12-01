@@ -110,6 +110,9 @@ jobs:
         run: |
           scp deploy/docker-compose.prod.yml "$SSH_TARGET:$APP_DIR/docker-compose.yml"
           scp deploy/backup.sh deploy/restore.sh "$SSH_TARGET:$APP_DIR/"
+          # конфіги моніторингу (NFR-MNT-05): старі видаляємо, щоб не лишилося зайвих дашбордів
+          ssh "$SSH_TARGET" "rm -rf '$APP_DIR/monitoring'"
+          scp -r deploy/monitoring "$SSH_TARGET:$APP_DIR/monitoring"
 
       - name: Log in to GHCR on the server
         # токен діє лише під час цього запуску; передаємо через stdin, щоб він не потрапив у список процесів

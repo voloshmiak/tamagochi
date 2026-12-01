@@ -35,6 +35,8 @@ var _ trade.InventoryPort = (*pets.Service)(nil)
 
 type App struct {
 	Handler http.Handler
+	// Metrics віддає /metrics для Prometheus на окремому порту (NFR-MNT-05)
+	Metrics http.Handler
 	closers []func() error
 }
 
@@ -62,6 +64,10 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 	if err != nil {
 		return nil, err
 	}
+	// перевірки здоров'я смикаються щокілька секунд і лише розбавляли б статистику помилок;
+	// WebSocket — довге з'єднання, його тривалість у гістограмі нічого не означає
+	metrics := httpx.NewHTTPMetrics("/healthz", "/readyz", BasePath+"/ws")
+	a.Metrics = metrics
 	q := a.queue(st)
 	notifier := engine.Notifier{Queue: q}
 	if st.redis == nil && cfg.VAPID.PublicKey == "" {
@@ -131,6 +137,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Origins:  []string{cfg.PublicURL},
 		Realtime: realtime.NewHandler(hub, realtime.OwnerOnly{}, wsOrigins(cfg.PublicURL)),
 		Checks:   st.checks,
+		Metrics:  metrics,
 	})
 }
 
@@ -229,6 +236,8 @@ type RouterOptions struct {
 	Realtime http.Handler
 	// Checks — що перевіряє /readyz
 	Checks []HealthCheck
+	// Metrics рахує запити й пише лог доступу
+	Metrics *httpx.HTTPMetrics
 }
 
 func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOptions) (http.Handler, error) {
@@ -242,7 +251,11 @@ func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOption
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, httpx.SecurityHeaders, httpx.CSRF(o.Origins...))
+	r.Use(middleware.RequestID, middleware.RealIP)
+	if o.Metrics != nil {
+		r.Use(o.Metrics.Middleware)
+	}
+	r.Use(middleware.Recoverer, httpx.SecurityHeaders, httpx.CSRF(o.Origins...))
 	// /healthz — процес живий (healthcheck контейнера); /readyz — ще й БД і Redis відповідають (моніторинг)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	r.Get("/readyz", readyHandler(o.Checks))

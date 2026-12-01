@@ -15,6 +15,7 @@
 | Фонові задачі | asynq (pet-engine), Web Push (webpush-go, VAPID), OAuth 2.0 (golang.org/x/oauth2) |
 | Фронтенд | React 18, Vite, TypeScript, Tailwind, TanStack Query, Zustand, i18next, openapi-fetch + openapi-typescript |
 | Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions (CI і CD), GHCR, Azure (Azure for Students) |
+| Спостережуваність | Prometheus, Alertmanager, Grafana, структуровані JSON-логи (`log/slog`) |
 | Заплановано | WebSocket |
 
 ## Архітектура
@@ -56,7 +57,8 @@ tamagochi/
 │       ├── text/            #   перевірка тексту від користувача
 │       └── tx/              #   TxManager і хуки після COMMIT
 ├── api/openapi.yaml         # контракт API (NFR-MNT-01)
-├── deploy/                  # Caddyfile, образ Caddy, продакшн-compose і скрипт підготовки сервера
+├── deploy/                  # Caddyfile, образ Caddy, продакшн-compose, скрипти сервера, бекапи
+│   └── monitoring/          # Prometheus, правила алертів, Alertmanager, дашборди Grafana
 ├── web/                     # фронтенд (React + Vite + TS)
 ├── docker-compose.yml       # уся система однією командою (NFR-MNT-06)
 ├── sqlc.yaml                # конфігурація генерації коду з SQL
@@ -178,6 +180,9 @@ docker compose up --build
 | `postgres` | PostgreSQL 17, том `pgdata` | — |
 | `redis` | Redis 7, том `redisdata` | — |
 | `mailpit` | приймає листи від API і показує їх у вебінтерфейсі | http://localhost:8025 |
+| `prometheus` | збирає метрики `api` і `pet-engine`, перевіряє правила алертів | http://localhost:9092 |
+| `alertmanager` | надсилає алерти (локально — листом у Mailpit) | http://localhost:9093 |
+| `grafana` | дашборди «Tamagochi · API» і «Tamagochi · pet-engine» | http://localhost:3000 (перегляд без входу; admin / admin) |
 
 Коли все готово, сервіс `ready` друкує адресу застосунку. Усі змінні мають значення за замовчуванням, тож `.env` для першого запуску не потрібен. Щоб змінити порти, секрети чи домен, скопіюйте [.env.example](.env.example) у `.env`.
 
@@ -321,6 +326,7 @@ go run ./cmd/api                    # міграції застосуються 
 | FR-SOC-05 Приватність улюбленця й блокування гравців | Див. розділ нижче | `go test ./internal/social`; недруг отримує 403 на `GET /players/{id}/pet` |
 | FR-AUTH-05 Зміна нікнейма й аватара, видалення облікового запису | Див. розділ нижче | `go test ./internal/auth -run 'Profile\|Nickname\|Avatar\|Delete'`; «Профіль» у щоденнику |
 | NFR-REL-01 Доступність ≥ 99,5 % на місяць | Див. розділ «Моніторинг доступності» в «Деплої» | Actions → Uptime; issue з міткою `incident`; щомісячний звіт |
+| NFR-MNT-05 Prometheus + Grafana + структуровані логи; алерт при 5xx > 5 % за 5 хв | Див. розділ «Моніторинг і логи» | дашборди в Grafana; сценарій перевірки алерту нижче |
 | NFR-USA-03 Основні дії ≤ 2 натискання з головного екрана | Див. розділ «UX: основні дії за 2 натискання» | UX-сценарій нижче, на 360 px і десктопі |
 | NFR-USA-04 Контрастність WCAG 2.1 AA, `prefers-reduced-motion` | Див. розділ «Доступність» | `npm run contrast` (у CI); емуляція в DevTools |
 | NFR-REL-02 Щоденний бекап PostgreSQL | Див. розділ «Бекапи БД» у «Деплої» | `docker compose ps backup`; `restore.sh` |
@@ -377,6 +383,58 @@ go run ./cmd/api                    # міграції застосуються 
 **Що видаляється.** Один `DELETE FROM users`, решту прибирає `ON DELETE CASCADE`: улюбленець і його риси, інвентар, підтвердження email і посилання скидання пароля, прив'язки Google/GitHub, push-підписки, налаштування сповіщень, дружба, запити й блокування. Поточна refresh-сесія відкликається; сесії на інших пристроях більше не оновлюються, бо гравця немає (access-токен там доживає до 15 хв, але запити вже нічого не знаходять). Заплановані задачі `pet-engine` для видаленого улюбленця завершуються без дій. У браузері видаляються кеш API і локальні дані гри, і застосунок відкривається з повідомленням «Обліковий запис і всі дані видалено». Email і нікнейм після цього знову вільні.
 
 Код: [internal/auth/profile.go](internal/auth/profile.go), тести [internal/auth/profile_test.go](internal/auth/profile_test.go), інтерфейс [web/src/features/profile/ProfileSettings.tsx](web/src/features/profile/ProfileSettings.tsx).
+
+## Моніторинг і логи (NFR-MNT-05)
+
+```
+api ×N  ──:9091/metrics──┐
+pet-engine ──:9090/metrics─┼──▶ Prometheus ──правила──▶ Alertmanager ──▶ email / Telegram
+                           │        ▲
+                           │        └── Grafana (дашборди)
+усі сервіси ── JSON-логи ──┴──▶ docker compose logs (ротація 3 × 10 МБ)
+```
+
+**Метрики.** API віддає `/metrics` на окремому порту `:9091` (`API_METRICS_ADDR`), який не публікується назовні й не проксіюється Caddy; pet-engine — як і раніше на `:9090`. Формат Prometheus пишеться без сторонньої бібліотеки ([internal/platform/httpx/metrics.go](internal/platform/httpx/metrics.go)):
+
+| Метрика | Що |
+|---|---|
+| `http_requests_total{method,route,status}` | кількість запитів; `route` — шаблон chi (`/api/v1/players/{userId}/pet`), а не сирий шлях, тож кількість рядів не росте з кожним id |
+| `http_request_duration_seconds{method,route}` | гістограма тривалості (кошики 5 мс … 5 с), з неї p50/p95/p99 |
+| `pet_engine_tasks_total{task,outcome}`, `pet_engine_task_seconds_total{task}` | задачі pet-engine: `succeeded` / `failed` / `dead` |
+| `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_sys_bytes`, `process_uptime_seconds` | стан процесу (обидва сервіси) |
+
+`/healthz`, `/readyz` і WebSocket у статистику не потрапляють: перевірки здоров'я смикаються щокілька секунд і лише розбавляли б частку помилок. Prometheus знаходить усі репліки API через DNS сервісу Compose (`dns_sd_configs`).
+
+**Дашборди** ([deploy/monitoring/grafana/dashboards](deploy/monitoring/grafana/dashboards)) підключаються автоматично (provisioning):
+- **Tamagochi · API** — запити за секунду, частка 5xx (червоніє від 5 %), p95, кількість реплік у строю; графіки запитів за кодом відповіді, частки 5xx з лінією порогу, p50/p95/p99, найнавантаженіших маршрутів і маршрутів з 5xx, пам'ять і горутини, кількість активних алертів.
+- **Tamagochi · pet-engine** — чи живий воркер, задач за хвилину, невдалі спроби й задачі в архіві за годину, задачі за типом і результатом, середня тривалість задачі, пам'ять і горутини.
+
+**Алерти** ([deploy/monitoring/alerts.yml](deploy/monitoring/alerts.yml)):
+
+| Алерт | Умова |
+|---|---|
+| `ApiHigh5xxRate` | частка 5xx серед усіх відповідей API за останні 5 хв > 5 % (і щонайменше 20 запитів за ці 5 хв, щоб одна помилка вночі не будила команду) |
+| `ApiDown` / `PetEngineDown` | Prometheus 2 хв не може забрати метрики |
+| `PetEngineDeadTasks` | задачі вичерпали 5 спроб за 15 хв |
+
+Alertmanager групує алерти й надсилає лист (і лист «resolved», коли все минуло). Канали задаються змінними: `ALERT_EMAIL_TO` + `ALERT_SMTP_*` та/або `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` ([deploy/monitoring/alertmanager.sh](deploy/monitoring/alertmanager.sh) збирає з них конфіг). Локально листи падають у Mailpit.
+
+**Структуровані логи.** Усі процеси пишуть JSON у stdout ([internal/platform/logx](internal/platform/logx/logx.go)): кожен рядок має `time`, `level`, `msg`, `service` (`api`, `pet-engine`, `migrate`). API пише один рядок на запит: `request_id` (той самий, що в заголовку від chi), `method`, `route`, `path`, `status`, `duration_ms`, `bytes`; відповіді 5xx — з рівнем `ERROR`. Рівень — `LOG_LEVEL` (`debug`, `info`, `warn`, `error`). Docker зберігає логи з ротацією 3 × 10 МБ на контейнер.
+
+```bash
+docker compose logs api | grep '"level":"ERROR"'                    # лише помилки
+docker compose logs api | grep '"status":5'                         # відповіді 5xx
+docker compose logs --no-log-prefix api | jq 'select(.duration_ms > 500)'   # повільні запити
+```
+
+**Перевірка алерту (локально, ≈ 2 хв).**
+1. `docker compose up --build`, увійти в застосунок, відкрити Grafana → «Tamagochi · API».
+2. `docker compose stop postgres` — тепер запити, яким потрібна БД, дають 500.
+3. Посилати запити щосекунди протягом хвилини, напр. оновлювати сторінку або в консолі браузера: `for (let i = 0; i < 60; i++) { await fetch("/api/v1/me"); await new Promise(r => setTimeout(r, 1000)); }`.
+4. На дашборді частка 5xx стає червоною; у Prometheus (http://localhost:9092/alerts) `ApiHigh5xxRate` переходить у **Firing**; через ≈ 30 с у Mailpit приходить лист `[FIRING:1] ApiHigh5xxRate (critical)`.
+5. `docker compose start postgres` — через 5 хв частка падає нижче порогу, приходить лист `[RESOLVED]`.
+
+**На сервері** Prometheus, Alertmanager і Grafana запускаються тим самим `docker compose up` з лімітами пам'яті (300 / 64 / 256 МБ). Назовні нічого не відкрито: Grafana слухає `127.0.0.1:3000`, заходити через SSH-тунель `ssh -L 3000:127.0.0.1:3000 azureuser@<IP>` → http://localhost:3000. У серверному `.env` потрібні `GRAFANA_ADMIN_PASSWORD` і канал алертів (див. [deploy/.env.production.example](deploy/.env.production.example)); конфіги моніторингу деплой копіює в `/opt/tamagochi/monitoring`.
 
 ## UX: основні дії за 2 натискання (NFR-USA-03)
 

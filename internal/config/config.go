@@ -40,6 +40,8 @@ type Config struct {
 
 	WorkerConcurrency int
 	MetricsAddr       string
+	// APIMetricsAddr — окремий порт /metrics у API (NFR-MNT-05); назовні його не відкриваємо
+	APIMetricsAddr string
 }
 
 type VAPID struct {
@@ -79,6 +81,7 @@ func Load() (Config, error) {
 		RateLimitPerMinute: integer("RATE_LIMIT_PER_MINUTE", 60, &errs),
 		WorkerConcurrency:  integer("WORKER_CONCURRENCY", 10, &errs),
 		MetricsAddr:        cmp.Or(os.Getenv("METRICS_ADDR"), ":9090"),
+		APIMetricsAddr:     cmp.Or(os.Getenv("API_METRICS_ADDR"), ":9091"),
 		VAPID: VAPID{
 			PublicKey:  os.Getenv("VAPID_PUBLIC_KEY"),
 			PrivateKey: os.Getenv("VAPID_PRIVATE_KEY"),

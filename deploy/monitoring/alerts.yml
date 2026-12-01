@@ -1,0 +1,47 @@
+# Правила алертів (NFR-MNT-05). Prometheus перевіряє їх кожні 15 с і передає спрацювання в Alertmanager.
+groups:
+  - name: tamagochi
+    rules:
+      # Головна вимога: частка відповідей 5xx за останні 5 хвилин > 5 %.
+      # Поріг у 20 запитів за 5 хв не дає одній помилці вночі (1 з 3 запитів) підняти тривогу.
+      # /healthz і /readyz у статистику не потрапляють (див. httpx.NewHTTPMetrics).
+      - alert: ApiHigh5xxRate
+        expr: |
+          (
+            sum(increase(http_requests_total{job="api",status=~"5.."}[5m]))
+              /
+            sum(increase(http_requests_total{job="api"}[5m]))
+          ) > 0.05
+          and
+          sum(increase(http_requests_total{job="api"}[5m])) >= 20
+        labels:
+          severity: critical
+        annotations:
+          summary: "API: {{ $value | humanizePercentage }} відповідей 5xx за 5 хв (поріг 5 %)"
+          description: "Дашборд Grafana «Tamagochi · API», логи: docker compose logs api | grep '\"level\":\"ERROR\"'"
+
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API {{ $labels.instance }} не віддає метрики 2 хв"
+          description: "Контейнер api зупинився або не відповідає: docker compose ps api"
+
+      - alert: PetEngineDown
+        expr: up{job="pet-engine"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "pet-engine не віддає метрики 2 хв"
+          description: "Фонові задачі (push, перевірка показників) не виконуються: docker compose ps pet-engine"
+
+      - alert: PetEngineDeadTasks
+        expr: sum(increase(pet_engine_tasks_total{outcome="dead"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "pet-engine: {{ $value }} задач вичерпали 5 спроб за 15 хв"
+          description: "Задачі в архіві asynq; причина в логах: docker compose logs pet-engine | grep dead"

@@ -6,11 +6,12 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/voloshmiak/tamagochi/internal/platform/logx"
 	"github.com/voloshmiak/tamagochi/internal/platform/pg"
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	logx.Setup("migrate")
 	if err := run(context.Background()); err != nil {
 		slog.Error("migrate failed", "err", err)
 		os.Exit(1)

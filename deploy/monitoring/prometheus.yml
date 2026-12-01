@@ -1,0 +1,30 @@
+# Prometheus (NFR-MNT-05): збирає метрики api і pet-engine кожні 15 с.
+# Той самий файл для локального docker-compose.yml і продакшн-compose.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # api запущено кількома репліками: DNS-ім'я сервісу Compose повертає адреси всіх
+  - job_name: api
+    dns_sd_configs:
+      - names: ["api"]
+        type: A
+        port: 9091
+        refresh_interval: 15s
+
+  - job_name: pet-engine
+    static_configs:
+      - targets: ["pet-engine:9090"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

@@ -11,6 +11,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/config"
 	"github.com/voloshmiak/tamagochi/internal/engine"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
+	"github.com/voloshmiak/tamagochi/internal/platform/httpx"
 	"github.com/voloshmiak/tamagochi/internal/queue"
 )
 
@@ -58,7 +59,10 @@ func (w *Worker) Metrics() *queue.Metrics { return w.metrics }
 
 func (w *Worker) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", w.metrics)
+	mux.HandleFunc("GET /metrics", func(rw http.ResponseWriter, r *http.Request) {
+		w.metrics.ServeHTTP(rw, r)
+		httpx.WriteRuntimeMetrics(rw)
+	})
 	mux.HandleFunc("GET /healthz", func(rw http.ResponseWriter, _ *http.Request) {
 		if err := w.worker.Ping(); err != nil {
 			http.Error(rw, err.Error(), http.StatusServiceUnavailable)
