@@ -4,6 +4,18 @@
 
 const watched = new Map<string, number>();
 let socket: WebSocket | null = null;
+const socketListeners = new Set<() => void>();
+
+export function isSocketOpen(): boolean {
+  return socket?.readyState === WebSocket.OPEN;
+}
+
+export function onSocketChange(listener: () => void): () => void {
+  socketListeners.add(listener);
+  return () => {
+    socketListeners.delete(listener);
+  };
+}
 
 function send(type: "subscribe" | "unsubscribe", topic: string) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, topic }));
@@ -33,4 +45,5 @@ export function attachSocket(ws: WebSocket | null) {
   if (ws?.readyState === WebSocket.OPEN) {
     for (const topic of watched.keys()) send("subscribe", topic);
   }
+  socketListeners.forEach((listener) => listener());
 }

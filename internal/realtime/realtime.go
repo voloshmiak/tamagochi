@@ -9,6 +9,8 @@ type Broker interface {
 
 func PetTopic(ownerID string) string { return "pet:" + ownerID }
 
+const LeaderboardTopic = "leaderboard"
+
 type Message struct {
 	Type string `json:"type"`
 	// Topic — канал, з якого прийшла подія (pet:<ownerId>): клієнт, підписаний і на свого
@@ -20,6 +22,8 @@ type Message struct {
 const (
 	TypePetUpdated = "pet.updated"
 	TypeReplica    = "pet.replica"
+
+	TypeLeaderboardUpdated = "leaderboard.updated"
 )
 
 // AccessChecker вирішує, чи може viewer дивитися на улюбленця owner.

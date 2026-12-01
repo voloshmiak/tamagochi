@@ -203,6 +203,11 @@ func (h *Handler) writeLoop(ctx context.Context, cancel context.CancelFunc, conn
 
 // subscribe підписує клієнта на pet:<ownerId>, якщо AccessChecker дозволяє (власник або друг).
 func (h *Handler) subscribe(ctx context.Context, c *Client, foreign *foreignTopics, userID, topic string) {
+	if topic == LeaderboardTopic {
+		h.hub.Join(topic, c)
+		c.trySend(encode(TypeSubscribed, map[string]string{"topic": topic}))
+		return
+	}
 	owner, ok := strings.CutPrefix(topic, "pet:")
 	if !ok || owner == "" {
 		c.trySend(encode(TypeError, map[string]string{"message": "unknown topic", "topic": topic}))

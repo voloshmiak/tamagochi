@@ -4,12 +4,12 @@ import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
 import { Panel } from "../../components/Panel";
 import { LeaderboardList } from "./LeaderboardList";
-
-export const GLOBAL_LEADERBOARD_KEY = ["leaderboard", "global"] as const;
+import { GLOBAL_LEADERBOARD_KEY, useLiveLeaderboard } from "./live";
 
 export function GlobalLeaderboard() {
   const { t } = useTranslation();
-  const board = useQuery({ queryKey: GLOBAL_LEADERBOARD_KEY, queryFn: api.globalLeaderboard });
+  const refetchInterval = useLiveLeaderboard();
+  const board = useQuery({ queryKey: GLOBAL_LEADERBOARD_KEY, queryFn: api.globalLeaderboard, refetchInterval });
   const top = board.data?.top ?? [];
   const me = board.data?.me;
 

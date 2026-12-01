@@ -34,7 +34,7 @@ type Board struct {
 }
 
 type Store interface {
-	Add(ctx context.Context, userID string, points int) error
+	Add(ctx context.Context, userID string, points int) (int, error)
 	Top(ctx context.Context, n int) ([]Score, error)
 	Position(ctx context.Context, userID string) (Score, bool, error)
 	Remove(ctx context.Context, userIDs ...string) error
@@ -49,22 +49,38 @@ type FriendLister interface {
 	FriendIDs(ctx context.Context, user string) ([]string, error)
 }
 
-type Service struct {
-	store   Store
-	players PlayerDirectory
-	friends FriendLister
+type Publisher interface {
+	ScoreChanged(ctx context.Context, userID string, score int)
 }
 
-func NewService(store Store, players PlayerDirectory, friends FriendLister) *Service {
-	return &Service{store: store, players: players, friends: friends}
+type Deps struct {
+	Store     Store
+	Players   PlayerDirectory
+	Friends   FriendLister
+	Publisher Publisher
+}
+
+type Service struct {
+	store     Store
+	players   PlayerDirectory
+	friends   FriendLister
+	publisher Publisher
+}
+
+func NewService(d Deps) *Service {
+	return &Service{store: d.Store, players: d.Players, friends: d.Friends, publisher: d.Publisher}
 }
 
 func (s *Service) AddPoints(ctx context.Context, userID string, points int) error {
 	if points <= 0 {
 		return nil
 	}
-	if err := s.store.Add(ctx, userID, points); err != nil {
+	score, err := s.store.Add(ctx, userID, points)
+	if err != nil {
 		return fmt.Errorf("add points: %w", err)
+	}
+	if s.publisher != nil {
+		s.publisher.ScoreChanged(ctx, userID, score)
 	}
 	return nil
 }

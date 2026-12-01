@@ -18,6 +18,7 @@ export type FriendPet = components["schemas"]["FriendPet"];
 export type FriendList = components["schemas"]["FriendList"];
 export type Leaderboard = components["schemas"]["Leaderboard"];
 export type LeaderboardEntry = components["schemas"]["LeaderboardEntry"];
+export type FriendsLeaderboard = components["schemas"]["FriendsLeaderboard"];
 
 export class ApiError extends Error {
   constructor(

@@ -102,7 +102,12 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		ResetURL: cfg.PublicURL + "/#reset=",
 	})
 	rules := pets.DefaultRules()
-	leaderboardSvc := leaderboard.NewService(st.scores, leaderboardPlayers{users: st.users}, st.friendships)
+	leaderboardSvc := leaderboard.NewService(leaderboard.Deps{
+		Store:     st.scores,
+		Players:   leaderboardPlayers{users: st.users},
+		Friends:   st.friendships,
+		Publisher: leaderboardPublisher{broker: st.broker},
+	})
 	petSvc := pets.NewService(pets.Deps{
 		Pets:      st.pets,
 		Inventory: st.inventory,

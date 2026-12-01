@@ -19,8 +19,12 @@ type RedisStore struct {
 
 var _ Store = RedisStore{}
 
-func (s RedisStore) Add(ctx context.Context, userID string, points int) error {
-	return s.Client.ZIncrBy(ctx, GlobalKey, float64(points), userID).Err()
+func (s RedisStore) Add(ctx context.Context, userID string, delta int) (int, error) {
+	score, err := s.Client.ZIncrBy(ctx, GlobalKey, float64(delta), userID).Result()
+	if err != nil {
+		return 0, err
+	}
+	return points(score), nil
 }
 
 func (s RedisStore) Top(ctx context.Context, n int) ([]Score, error) {
@@ -95,11 +99,11 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{scores: make(map[string]int)}
 }
 
-func (s *MemoryStore) Add(_ context.Context, userID string, points int) error {
+func (s *MemoryStore) Add(_ context.Context, userID string, delta int) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.scores[userID] += points
-	return nil
+	s.scores[userID] += delta
+	return s.scores[userID], nil
 }
 
 func (s *MemoryStore) Top(_ context.Context, n int) ([]Score, error) {
