@@ -18,6 +18,7 @@ export function IncomingRequests() {
         onSettled: () => {
             void qc.invalidateQueries({ queryKey: ["friend-requests"] });
             void qc.invalidateQueries({ queryKey: ["friends"] });
+            void qc.invalidateQueries({ queryKey: ["leaderboard"] });
         },
     });
 

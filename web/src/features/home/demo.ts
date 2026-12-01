@@ -16,11 +16,6 @@ quests: [
     { id: "pastel", icon: "🎨", price: 120, name: "shop.decorItems.pastel" },
     { id: "fern", icon: "🪴", price: 80, name: "shop.decorItems.fern" },
   ],
-  friends: [
-    { nick: "Olesya", pet: "Bublyk", score: 1280 },
-    { nick: "Taras", pet: "Pushok", score: 1120 },
-    { nick: "Marko", pet: "Kulka", score: 940 },
-  ],
 } as const;
 
 export const ITEM_EMOJI: Record<string, string> = { apple: "🍎", fish: "🐟", ball: "🎾", soap: "🧼", pastel: "🎨", fern: "🪴" };

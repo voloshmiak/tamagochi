@@ -513,6 +513,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leaderboard/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * You and your friends ranked by care points (FR-LB-02)
+         * @description Only accepted friendships count; pending requests and blocked players are not shown. Players without points are listed with score 0. Equal scores are ordered by nickname. Ranks are positions within this list, not global places.
+         */
+        get: operations["getFriendsLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -720,6 +740,10 @@ export interface components {
         Leaderboard: {
             top: components["schemas"]["LeaderboardEntry"][];
             me?: components["schemas"]["LeaderboardEntry"];
+        };
+        FriendsLeaderboard: {
+            entries: components["schemas"]["LeaderboardEntry"][];
+            me: components["schemas"]["LeaderboardEntry"];
         };
     };
     responses: {
@@ -1542,6 +1566,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Leaderboard"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getFriendsLeaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendsLeaderboard"];
                 };
             };
             401: components["responses"]["Error"];

@@ -10,6 +10,7 @@ export function useBlock() {
         mutationFn: api.blockPlayer,
         onSettled: () => {
             void qc.invalidateQueries({ queryKey: ["friends"] });
+            void qc.invalidateQueries({ queryKey: ["leaderboard"] });
             void qc.invalidateQueries({ queryKey: ["friend-requests"] });
             void qc.invalidateQueries({ queryKey: ["blocked"] });
         },

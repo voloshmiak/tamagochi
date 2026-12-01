@@ -229,7 +229,6 @@
   "play": {
     "title": "Play room",
     "friends": "Friends ranking",
-    "visit": "Visit",
     "list": {
       "berries": "Catch the berry",
       "memo": "Memo",
@@ -323,6 +322,7 @@
     "unranked": "You are not ranked yet: care for your pet to earn points.",
     "myPlace": "Your place: {{rank}} · points: {{score}}",
     "points": "Points: {{n}}",
-    "you": "you"
+    "you": "you",
+    "noFriends": "Add friends to compete with them for care points."
   }
 }

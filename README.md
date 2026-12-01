@@ -87,7 +87,7 @@ tamagochi/
 | trade | `Service`, `IdempotencyStore` | сценарії обміну | заглушки |
 | pets | `Service.ReserveItems`, `ReleaseItems`, `ExchangeItems` | реалізація `trade.InventoryPort`: атомарно, з блокуванням інвентарів у сталому порядку | ✅ |
 | social | `Relation`, `Service`, `Repository`, `UserDirectory`, `PetDirectory` | пошук гравців, запити в друзі, список друзів, приватність улюбленця, блокування | ✅ + PostgreSQL та in-memory адаптери |
-| leaderboard | `Service`, `Store` (`RedisStore`, `MemoryStore`), `PlayerDirectory`, `Handler` | очки догляду, глобальний рейтинг (топ-100 + моя позиція) | ✅ + Redis та in-memory адаптери |
+| leaderboard | `Service`, `Store` (`RedisStore`, `MemoryStore`), `PlayerDirectory`, `FriendLister`, `Handler` | очки догляду, глобальний рейтинг (топ-100 + моя позиція), рейтинг серед друзів | ✅ + Redis та in-memory адаптери |
 | notify | `Service`, `Preferences`, `SubscriptionStore`, `PreferenceStore`, `Sender` | підписки, типи, тихі години, ліміт 5/добу, видалення підписки на 410 | ✅ + PostgreSQL, Redis, Web Push та in-memory адаптери |
 | auth | `OAuthProvider`, `IdentityRepository`, `LoginGuard` | вхід через Google/GitHub, 5 невдалих входів за 15 хв | ✅ |
 | engine | `Engine`, `Notifier` | задачі `system:ping`, `pet:low-stat-check`, `notify:send`; постановка в чергу після COMMIT | ✅ |
@@ -407,6 +407,7 @@ olesya: «Погодувати» ──POST──▶ API (репліка 1) ─�
 | Вимога | Як виконано | Як перевірити |
 |---|---|---|
 | FR-LB-01 Очки догляду та глобальний рейтинг (SCRUM-81) | Див. розділ нижче | «Ігрова кімната» → «Глобальний рейтинг»; `ZREVRANGE leaderboard:global 0 -1 WITHSCORES` у Redis |
+| FR-LB-02 Рейтинг серед друзів (SCRUM-82) | Див. розділ «Рейтинг серед друзів» | «Ігрова кімната» → «Рейтинг друзів»; `GET /leaderboard/friends` |
 
 ### Очки догляду й глобальний рейтинг (FR-LB-01)
 
@@ -421,6 +422,16 @@ olesya: «Погодувати» ──POST──▶ API (репліка 1) ─�
 | Інтерфейс | «Ігрова кімната» → панель «Глобальний рейтинг»: медалі для перших трьох, власний рядок підсвічено; якщо гравець поза топ-100, його рядок показано окремо під списком |
 
 Код: [internal/leaderboard](internal/leaderboard), нарахування — `Service.award` у [internal/pets/service.go](internal/pets/service.go), інтерфейс — [web/src/features/leaderboard](web/src/features/leaderboard).
+
+### Рейтинг серед друзів (FR-LB-02)
+
+| | |
+|---|---|
+| Хто в списку | сам гравець і його прийняті друзі (`social.Repository.FriendIDs`). Запити без відповіді й заблоковані гравці не потрапляють; після блокування чи видалення акаунта друг зникає зі списку одразу |
+| Очки | ті самі, що в глобальному рейтингу: одним `ZMSCORE leaderboard:global <id…>` для всіх друзів. Друг без очок показується з 0 |
+| Порядок | за очками від більших; за рівних — за нікнеймом. `rank` — місце в цьому списку, а не глобальне |
+| API | `GET /leaderboard/friends` → `{entries: [{rank, score, player}], me}` |
+| Інтерфейс | «Ігрова кімната» → «Рейтинг друзів» замість демо-даних: медалі, власний рядок підсвічено, без друзів — підказка додати їх. Список перечитується після прийняття запиту, блокування чи зміни нікнейма |
 
 ## Моніторинг і логи (NFR-MNT-05)
 
