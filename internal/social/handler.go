@@ -75,3 +75,30 @@ func (h *Handler) DeclineFriendRequest(w http.ResponseWriter, r *http.Request, u
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (h *Handler) ListFriends(w http.ResponseWriter, r *http.Request) {
+	friends, err := h.svc.FriendList(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.FriendList{Friends: make([]oapi.Friend, len(friends))}
+	for i, f := range friends {
+		item := oapi.Friend{Id: f.ID, Nickname: f.Nickname}
+		if f.Pet != nil {
+			item.Pet = &oapi.FriendPet{
+				Name:       f.Pet.Name,
+				Appearance: f.Pet.Appearance,
+				Stage:      oapi.Stage(f.Pet.Stage),
+				Stats: oapi.Stats{
+					Satiety:     f.Pet.Satiety,
+					Mood:        f.Pet.Mood,
+					Energy:      f.Pet.Energy,
+					Cleanliness: f.Pet.Cleanliness,
+				},
+			}
+		}
+		out.Friends[i] = item
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}

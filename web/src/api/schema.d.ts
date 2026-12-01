@@ -312,6 +312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Friends and a short state of their pets (FR-SOC-03)
+         * @description Only accepted friendships. `pet` is absent if the friend has no pet yet; stats are computed for the moment of the request.
+         */
+        get: operations["listFriends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/friends/requests": {
         parameters: {
             query?: never;
@@ -528,6 +548,20 @@ export interface components {
         };
         IncomingFriendRequestList: {
             requests: components["schemas"]["IncomingFriendRequest"][];
+        };
+        FriendPet: {
+            name: string;
+            appearance: string;
+            stage: components["schemas"]["Stage"];
+            stats: components["schemas"]["Stats"];
+        };
+        Friend: {
+            id: string;
+            nickname: string;
+            pet?: components["schemas"]["FriendPet"];
+        };
+        FriendList: {
+            friends: components["schemas"]["Friend"][];
         };
     };
     responses: {
@@ -1027,6 +1061,27 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    listFriends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendList"];
+                };
+            };
             401: components["responses"]["Error"];
         };
     };

@@ -19,3 +19,10 @@ WHERE from_user = $1 AND to_user = $2 AND status = 'pending';
 -- name: DeleteFriendRequest :execrows
 DELETE FROM friendships
 WHERE from_user = $1 AND to_user = $2 AND status = 'pending';
+
+
+-- name: FriendIDs :many
+SELECT CASE WHEN from_user = sqlc.arg(user_id) THEN to_user ELSE from_user END::text AS friend_id
+FROM friendships
+WHERE status = 'accepted'
+  AND (from_user = sqlc.arg(user_id) OR to_user = sqlc.arg(user_id));

@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
 
 	"github.com/voloshmiak/tamagochi/internal/auth"
+	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/social"
 )
 
@@ -48,4 +50,30 @@ func (d socialDirectory) SearchByNickname(ctx context.Context, prefix string, li
 		players[i] = social.Player{ID: u.ID, Nickname: u.Nickname}
 	}
 	return players, nil
+}
+
+type petDirectory struct {
+	pets *pets.Service
+}
+
+var _ social.PetDirectory = petDirectory{}
+
+func (d petDirectory) PetSummary(ctx context.Context, ownerID string) (social.PetSummary, bool, error) {
+	p, err := d.pets.Get(ctx, ownerID)
+	if errors.Is(err, pets.ErrPetNotFound) {
+		return social.PetSummary{}, false, nil
+	}
+	if err != nil {
+		return social.PetSummary{}, false, err
+	}
+	round := func(v float64) int { return int(math.Round(v)) }
+	return social.PetSummary{
+		Name:        p.Name,
+		Appearance:  p.Appearance,
+		Stage:       string(p.Stage(d.pets.Now())),
+		Satiety:     round(p.Stats.Satiety),
+		Mood:        round(p.Stats.Mood),
+		Energy:      round(p.Stats.Energy),
+		Cleanliness: round(p.Stats.Cleanliness),
+	}, true, nil
 }

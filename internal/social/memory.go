@@ -67,6 +67,24 @@ func (r *MemoryRepository) DeleteRequest(_ context.Context, from, to string) (bo
 	return true, nil
 }
 
+func (r *MemoryRepository) FriendIDs(_ context.Context, user string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var ids []string
+	for _, rel := range r.relations {
+		if rel.Status != StatusAccepted {
+			continue
+		}
+		switch user {
+		case rel.From:
+			ids = append(ids, rel.To)
+		case rel.To:
+			ids = append(ids, rel.From)
+		}
+	}
+	return ids, nil
+}
+
 // pendingIndex шукає очікуваний запит саме в напрямку from → to; викликати під r.mu
 func (r *MemoryRepository) pendingIndex(from, to string) int {
 	for i, rel := range r.relations {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,6 +41,23 @@ type Player struct {
 	Nickname string
 }
 
+// PetSummary — короткий стан улюбленця друга (FR-SOC-03).
+type PetSummary struct {
+	Name        string
+	Appearance  string
+	Stage       string
+	Satiety     int
+	Mood        int
+	Energy      int
+	Cleanliness int
+}
+
+// Friend — друг і його улюбленець; Pet == nil, якщо улюбленця ще немає.
+type Friend struct {
+	Player
+	Pet *PetSummary
+}
+
 // IncomingRequest — запит у друзі, який гравець отримав і ще не розглянув.
 type IncomingRequest struct {
 	From      Player
@@ -68,6 +86,8 @@ type Repository interface {
 	AcceptRequest(ctx context.Context, from, to string) (bool, error)
 	// DeleteRequest видаляє очікуваний запит from → to; false, якщо такого запиту немає
 	DeleteRequest(ctx context.Context, from, to string) (bool, error)
+	// FriendIDs повертає id гравців, з якими user має прийняту дружбу
+	FriendIDs(ctx context.Context, user string) ([]string, error)
 }
 
 // UserDirectory — доступ до гравців з модуля auth без прямої залежності від нього.
@@ -77,6 +97,12 @@ type UserDirectory interface {
 	SearchByNickname(ctx context.Context, prefix string, limit int) ([]Player, error)
 }
 
+// PetDirectory — доступ до улюбленців з модуля pets без прямої залежності від нього.
+// found == false, якщо в гравця ще немає улюбленця.
+type PetDirectory interface {
+	PetSummary(ctx context.Context, ownerID string) (pet PetSummary, found bool, err error)
+}
+
 type Notifier interface {
 	FriendRequest(ctx context.Context, from, to string)
 }
@@ -84,12 +110,13 @@ type Notifier interface {
 type Service struct {
 	repo     Repository
 	users    UserDirectory
+	pets     PetDirectory
 	notifier Notifier
 	clock    clock.Clock
 }
 
-func NewService(repo Repository, users UserDirectory, n Notifier, c clock.Clock) *Service {
-	return &Service{repo: repo, users: users, notifier: n, clock: c}
+func NewService(repo Repository, users UserDirectory, pets PetDirectory, n Notifier, c clock.Clock) *Service {
+	return &Service{repo: repo, users: users, pets: pets, notifier: n, clock: c}
 }
 
 // Search повертає гравців, чий нікнейм починається з query, крім самого гравця.
@@ -214,9 +241,46 @@ func (s *Service) Block(ctx context.Context, user, other string) error {
 }
 
 func (s *Service) AreFriends(ctx context.Context, a, b string) (bool, error) {
-	return false, apperr.ErrNotImplemented
+	r, found, err := s.repo.Get(ctx, a, b)
+	if err != nil {
+		return false, err
+	}
+	return found && r.Status == StatusAccepted, nil
 }
 
+// Friends повертає id друзів гравця (для рейтингу та обміну).
 func (s *Service) Friends(ctx context.Context, user string) ([]string, error) {
-	return nil, apperr.ErrNotImplemented
+	return s.repo.FriendIDs(ctx, user)
+}
+
+// FriendList повертає друзів гравця з коротким станом їхніх улюбленців (FR-SOC-03),
+// відсортованих за нікнеймом.
+func (s *Service) FriendList(ctx context.Context, user string) ([]Friend, error) {
+	ids, err := s.repo.FriendIDs(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	friends := make([]Friend, 0, len(ids))
+	for _, id := range ids {
+		p, err := s.users.ByID(ctx, id)
+		if errors.Is(err, ErrPlayerNotFound) {
+			continue // акаунт видалили між запитами
+		}
+		if err != nil {
+			return nil, err
+		}
+		f := Friend{Player: p}
+		pet, found, err := s.pets.PetSummary(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			f.Pet = &pet
+		}
+		friends = append(friends, f)
+	}
+	sort.Slice(friends, func(i, j int) bool {
+		return strings.ToLower(friends[i].Nickname) < strings.ToLower(friends[j].Nickname)
+	})
+	return friends, nil
 }

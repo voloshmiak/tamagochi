@@ -74,3 +74,11 @@ func (r PgRepository) DeleteRequest(ctx context.Context, from, to string) (bool,
 	}
 	return n > 0, nil
 }
+
+func (r PgRepository) FriendIDs(ctx context.Context, user string) ([]string, error) {
+	ids, err := pg.Queries(ctx, r.Pool).FriendIDs(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("load friends: %w", err)
+	}
+	return ids, nil
+}

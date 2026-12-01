@@ -71,7 +71,18 @@
     "requests": "Friend requests",
     "accept": "Accept",
     "acceptFrom": "Accept request from {{name}}",
-    "declineFrom": "Decline request from {{name}}"
+    "declineFrom": "Decline request from {{name}}",
+    "my": "My friends",
+    "none": "No friends yet — find someone by nickname",
+    "noPet": "Has no pet yet",
+    "find": "Find friends",
+    "stage": {
+      "egg": "egg",
+      "baby": "baby",
+      "child": "child",
+      "teen": "teen",
+      "adult": "adult"
+    }
   },
   "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."

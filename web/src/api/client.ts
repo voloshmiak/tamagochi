@@ -11,6 +11,7 @@ export type NotificationKind = components["schemas"]["NotificationKind"];
 export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 export type PushSubscriptionBody = components["schemas"]["PushSubscription"];
 export type Player = components["schemas"]["Player"];
+export type Friend = components["schemas"]["Friend"];
 
 export class ApiError extends Error {
   constructor(
@@ -78,6 +79,7 @@ export const api = {
   setNotificationPreferences: (body: NotificationPreferences) => unwrap(http.PUT("/notifications/preferences", { body })),
   searchPlayers: (nickname: string) => unwrap(http.GET("/players", { params: { query: { nickname } } })),
   sendFriendRequest: (nickname: string) => unwrap(http.POST("/friends/requests", { body: { nickname } })),
+  friends: () => unwrap(http.GET("/friends")),
   friendRequests: () => unwrap(http.GET("/friends/requests")),
   acceptFriendRequest: (userId: string) =>
       unwrap(http.POST("/friends/requests/{userId}/accept", { params: { path: { userId } } })),
