@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -14,6 +14,15 @@ export function FriendsPanel() {
     const [query, setQuery] = useState("");
     const [submitted, setSubmitted] = useState("");
     const [sent, setSent] = useState<Record<string, boolean>>({});
+
+    // NFR-USA-03: шукаємо під час введення (пауза 400 мс), тож «Додати друга» — це вкладка + «Додати»,
+    // без окремого натискання пошуку. Кнопка 🔍 і Enter лишаються для тих, хто звик.
+    useEffect(() => {
+        const q = query.trim();
+        if (q.length < 2 || q === submitted) return;
+        const timer = window.setTimeout(() => setSubmitted(q), 400);
+        return () => window.clearTimeout(timer);
+    }, [query, submitted]);
 
     const search = useQuery({
         queryKey: ["players", submitted],
@@ -51,7 +60,10 @@ export function FriendsPanel() {
                     minLength={2}
                     maxLength={20}
                     required
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                        request.reset();
+                        setQuery(e.target.value);
+                    }}
                 />
                 <button type="submit" aria-label={t("friends.search")} className="chunky shrink-0 bg-lilac [--edge:#6a48c9]">
                     🔍
