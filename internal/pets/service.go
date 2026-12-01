@@ -49,6 +49,8 @@ func NewService(d Deps) *Service {
 
 func (s *Service) Rules() Rules { return s.d.Rules }
 
+func (s *Service) Desire(p *Pet) brain.Behavior { return s.d.Brain.Decide(p.BrainInput()) }
+
 func (s *Service) Create(ctx context.Context, ownerID, name, appearance string) (*Pet, error) {
 	now := s.d.Clock.Now()
 	petID := id.New()

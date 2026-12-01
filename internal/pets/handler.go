@@ -18,7 +18,7 @@ type Handler struct {
 
 func NewHandler(svc *Service, c clock.Clock) *Handler { return &Handler{svc: svc, clock: c} }
 
-func NewPetView(p *Pet, rules Rules, now time.Time) oapi.Pet {
+func NewPetView(p *Pet, rules Rules, desire brain.Behavior, now time.Time) oapi.Pet {
 	r := func(v float64) int { return int(math.Round(v)) }
 	cd := make(map[string]int, len(rules))
 	for a, rule := range rules {
@@ -40,6 +40,7 @@ func NewPetView(p *Pet, rules Rules, now time.Time) oapi.Pet {
 			Cleanliness: r(p.Stats.Cleanliness),
 		},
 		Traits:    traits,
+		Behavior:  oapi.PetBehavior(desire),
 		Cooldowns: cd,
 		BornAt:    p.BornAt,
 		UpdatedAt: p.UpdatedAt,
@@ -73,7 +74,7 @@ func (h *Handler) CreatePet(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, NewPetView(pet, h.svc.Rules(), h.clock.Now()))
+	httpx.JSON(w, http.StatusCreated, NewPetView(pet, h.svc.Rules(), h.svc.Desire(pet), h.clock.Now()))
 }
 
 func (h *Handler) GetMyPet(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +83,7 @@ func (h *Handler) GetMyPet(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, NewPetView(pet, h.svc.Rules(), h.clock.Now()))
+	httpx.JSON(w, http.StatusOK, NewPetView(pet, h.svc.Rules(), h.svc.Desire(pet), h.clock.Now()))
 }
 
 func (h *Handler) PerformAction(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +98,7 @@ func (h *Handler) PerformAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := oapi.ActionResult{
-		Pet:      NewPetView(res.Pet, h.svc.Rules(), h.clock.Now()),
+		Pet:      NewPetView(res.Pet, h.svc.Rules(), h.svc.Desire(res.Pet), h.clock.Now()),
 		Points:   res.Points,
 		Reaction: reactionView(res.Reaction),
 	}

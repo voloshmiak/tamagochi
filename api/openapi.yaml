@@ -578,7 +578,7 @@ components:
         cleanliness: { type: integer, minimum: 0, maximum: 100 }
     Pet:
       type: object
-      required: [id, name, appearance, stage, stats, traits, cooldowns, bornAt, updatedAt]
+      required: [id, name, appearance, stage, stats, traits, behavior, cooldowns, bornAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -586,6 +586,10 @@ components:
         stage: { $ref: "#/components/schemas/Stage" }
         stats: { $ref: "#/components/schemas/Stats" }
         traits: { type: object, additionalProperties: { type: number } }
+        behavior:
+          type: string
+          description: What the pet wants right now, chosen by the utility AI from its stats and traits (FR-AI-02)
+          enum: [idle, want_eat, want_play, want_sleep, want_wash]
         cooldowns:
           type: object
           description: Seconds until each action is available

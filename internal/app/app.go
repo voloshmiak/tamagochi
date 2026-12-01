@@ -102,6 +102,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		ResetURL: cfg.PublicURL + "/#reset=",
 	})
 	rules := pets.DefaultRules()
+	petBrain := brain.NewUtilityBrain(cfg.BrainSeed)
 	leaderboardSvc := leaderboard.NewService(leaderboard.Deps{
 		Store:     st.scores,
 		Players:   leaderboardPlayers{users: st.users},
@@ -112,11 +113,11 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Pets:      st.pets,
 		Inventory: st.inventory,
 		Tx:        st.tx,
-		Brain:     brain.NewUtilityBrain(cfg.BrainSeed),
+		Brain:     petBrain,
 		Clock:     c,
 		Rules:     rules,
 		LowStat:   notifier,
-		Publisher: petPublisher{broker: st.broker, rules: rules},
+		Publisher: petPublisher{broker: st.broker, rules: rules, brain: petBrain},
 		Scorer:    leaderboardSvc,
 	})
 	notifySvc := newNotifyService(cfg, st, c)
@@ -214,12 +215,13 @@ func oauthOptions(cfg config.Config, c clock.Clock) auth.HandlerOptions {
 type petPublisher struct {
 	broker realtime.Broker
 	rules  pets.Rules
+	brain  pets.Decider
 }
 
 func (p petPublisher) PetUpdated(ctx context.Context, pet *pets.Pet) {
 	realtime.PublishJSON(ctx, p.broker, realtime.PetTopic(pet.OwnerID), realtime.Message{
 		Type: realtime.TypePetUpdated,
-		Data: pets.NewPetView(pet, p.rules, pet.UpdatedAt),
+		Data: pets.NewPetView(pet, p.rules, p.brain.Decide(pet.BrainInput()), pet.UpdatedAt),
 	})
 }
 

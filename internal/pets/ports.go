@@ -29,6 +29,7 @@ type InventoryRepository interface {
 }
 
 type Decider interface {
+	Decide(in brain.Input) brain.Behavior
 	ReactionFor(in brain.Input, ev brain.Event) brain.Reaction
 }
 

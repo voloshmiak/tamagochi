@@ -615,6 +615,11 @@ export interface components {
             traits: {
                 [key: string]: number;
             };
+            /**
+             * @description What the pet wants right now, chosen by the utility AI from its stats and traits (FR-AI-02)
+             * @enum {string}
+             */
+            behavior: "idle" | "want_eat" | "want_play" | "want_sleep" | "want_wash";
             /** @description Seconds until each action is available */
             cooldowns: {
                 [key: string]: number;

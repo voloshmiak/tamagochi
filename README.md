@@ -83,6 +83,8 @@ tamagochi/
 | pets | `PetRepository`, `InventoryRepository`, `Decider` | порти | ✅ + PostgreSQL (`PgPetRepository`, `PgInventoryRepository`) та in-memory адаптери |
 | platform/pg | `TxManager` | транзакція pgx у контексті; репозиторії приєднуються до неї | ✅ |
 | brain | `UtilityBrain`, `Consideration` (+ 4 реалізації), `Traits` | вибір поведінки, детермінізм через seed | ✅ |
+| brain | `HungerConsideration`, `BoredomConsideration`, `TirednessConsideration`, `DirtConsideration` | кожен фактор поєднує показник, криву відгуку та ваги рис (голод: ситість, ненажера, настрій; нудьга: настрій, енергія, грайливий, сором'язливий; втома: енергія, лінивий, грайливий); пакет не залежить від HTTP і БД | ✅ |
+| pets | `Service.Desire`, поле `behavior` у `Pet` | поточне бажання улюбленця від `UtilityBrain.Decide` у REST і WebSocket `pet.updated`; підказка в кімнаті | ✅ |
 | brain | `Traits.Drift` | риси задаються при створенні й повільно дрейфують після кожної дії догляду: гра → грайливий, сон → лінивий, годування ситого → ненажера, занедбаність (показник < 20) → сором'язливий; крок 0.02, межі 0–1 | ✅ |
 | trade | `Offer` | пропозиція обміну та її стани | ✅ |
 | trade | `Service`, `IdempotencyStore` | сценарії обміну | заглушки |
