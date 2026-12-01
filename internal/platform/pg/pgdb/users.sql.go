@@ -63,6 +63,18 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markEmailVerified = `-- name: MarkEmailVerified :execrows
 UPDATE users SET email_verified = true WHERE id = $1
 `
@@ -76,7 +88,7 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, id string) (int64, erro
 }
 
 const searchUsersByNickname = `-- name: SearchUsersByNickname :many
-SELECT id, email, nickname, password_hash, email_verified, created_at FROM users
+SELECT id, email, nickname, password_hash, email_verified, created_at, avatar FROM users
 WHERE lower(nickname) LIKE lower($1::text) || '%'
 ORDER BY lower(nickname)
     LIMIT $2
@@ -103,6 +115,7 @@ func (q *Queries) SearchUsersByNickname(ctx context.Context, arg SearchUsersByNi
 			&i.PasswordHash,
 			&i.EmailVerified,
 			&i.CreatedAt,
+			&i.Avatar,
 		); err != nil {
 			return nil, err
 		}
@@ -131,8 +144,26 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const updateUserProfile = `-- name: UpdateUserProfile :execrows
+UPDATE users SET nickname = $2, avatar = $3 WHERE id = $1
+`
+
+type UpdateUserProfileParams struct {
+	ID       string
+	Nickname string
+	Avatar   string
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateUserProfile, arg.ID, arg.Nickname, arg.Avatar)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, email, nickname, password_hash, email_verified, created_at FROM users WHERE email = $1
+SELECT id, email, nickname, password_hash, email_verified, created_at, avatar FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -145,12 +176,13 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.PasswordHash,
 		&i.EmailVerified,
 		&i.CreatedAt,
+		&i.Avatar,
 	)
 	return i, err
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, email, nickname, password_hash, email_verified, created_at FROM users WHERE id = $1
+SELECT id, email, nickname, password_hash, email_verified, created_at, avatar FROM users WHERE id = $1
 `
 
 func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
@@ -163,12 +195,13 @@ func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
 		&i.PasswordHash,
 		&i.EmailVerified,
 		&i.CreatedAt,
+		&i.Avatar,
 	)
 	return i, err
 }
 
 const userByNickname = `-- name: UserByNickname :one
-SELECT id, email, nickname, password_hash, email_verified, created_at FROM users WHERE lower(nickname) = lower($1)
+SELECT id, email, nickname, password_hash, email_verified, created_at, avatar FROM users WHERE lower(nickname) = lower($1)
 `
 
 func (q *Queries) UserByNickname(ctx context.Context, nickname string) (User, error) {
@@ -181,6 +214,7 @@ func (q *Queries) UserByNickname(ctx context.Context, nickname string) (User, er
 		&i.PasswordHash,
 		&i.EmailVerified,
 		&i.CreatedAt,
+		&i.Avatar,
 	)
 	return i, err
 }

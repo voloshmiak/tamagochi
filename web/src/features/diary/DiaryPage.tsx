@@ -4,6 +4,7 @@ import { Panel } from "../../components/Panel";
 import { useUI } from "../../store/ui";
 import { NotificationSettings, Toggle } from "../notifications/NotificationSettings";
 import { useReducedMotion } from "../motion/motion";
+import { ProfileSettings } from "../profile/ProfileSettings";
 
 export function DiaryPage() {
   const { t, i18n } = useTranslation();
@@ -44,7 +45,8 @@ export function DiaryPage() {
         </ol>
       </section>
 
-      <aside>
+      <aside className="flex flex-col gap-6">
+        <ProfileSettings />
         <Panel title={`⚙️ ${t("diary.settings")}`}>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-bold">{t("diary.language")}</p>

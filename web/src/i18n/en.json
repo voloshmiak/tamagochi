@@ -72,7 +72,8 @@
     "requestGone": "This request is no longer active.",
     "resetInvalid": "The reset link is invalid or has expired. Request a new one.",
     "petPrivate": "Only friends can see this pet.",
-    "selfBlock": "You can't block yourself."
+    "selfBlock": "You can't block yourself.",
+    "deleteConfirm": "The nickname doesn't match, the account was not deleted."
   },
   "friends": {
     "title": "Friends",
@@ -251,6 +252,8 @@
     "language": "Language",
     "sound": "In-game sound",
     "volume": "Volume",
+    "reduceMotion": "Reduce motion",
+    "reduceMotionHint": "Stops pet movement and effects. Follows your system setting by default.",
     "notifications": "Notifications",
     "notificationsHint": "Push notifications on this device",
     "quiet": "Quiet hours",
@@ -285,5 +288,28 @@
     },
     "dailyLimit": "At most 5 notifications a day",
     "pushCert": "The browser does not trust the site certificate, so push is unavailable. Trust Caddy's root certificate (see README)."
+  },
+  "profile": {
+    "title": "Profile",
+    "save": "Save",
+    "saved": "Saved",
+    "avatar": "Avatar",
+    "avatars": {
+      "cat": "Cat",
+      "fox": "Fox",
+      "bunny": "Bunny",
+      "bear": "Bear",
+      "panda": "Panda",
+      "frog": "Frog",
+      "owl": "Owl",
+      "chick": "Chick"
+    },
+    "delete": "Delete account",
+    "deleteTitle": "Delete account",
+    "deleteWarning": "This permanently deletes your account, pet, inventory, friends, notifications and settings. It cannot be undone.",
+    "deleteConfirm": "To confirm, type your nickname “{{nickname}}”",
+    "deleteButton": "Delete forever",
+    "cancel": "Cancel",
+    "deletedNotice": "Your account and all its data have been deleted."
   }
 }

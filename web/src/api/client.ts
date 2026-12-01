@@ -11,6 +11,8 @@ export type NotificationKind = components["schemas"]["NotificationKind"];
 export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 export type PushSubscriptionBody = components["schemas"]["PushSubscription"];
 export type Player = components["schemas"]["Player"];
+export type Avatar = components["schemas"]["Avatar"];
+export type UpdateProfile = components["schemas"]["UpdateProfileRequest"];
 export type Friend = components["schemas"]["Friend"];
 export type FriendPet = components["schemas"]["FriendPet"];
 
@@ -70,6 +72,8 @@ export const api = {
     unwrap(http.POST("/auth/password/reset", { body: { token, password } })),
   logout: () => unwrap(http.POST("/auth/logout")),
   me: () => unwrap(http.GET("/me")),
+  updateMe: (body: UpdateProfile) => unwrap(http.PATCH("/me", { body })),
+  deleteMe: (nickname: string) => unwrap(http.DELETE("/me", { body: { nickname } })),
   myPet: () => unwrap(http.GET("/pets/me")),
   createPet: (name: string, appearance: string) => unwrap(http.POST("/pets", { body: { name, appearance } })),
   act: (action: Action) => unwrap(http.POST("/pets/me/actions", { body: { action } })),

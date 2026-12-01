@@ -71,7 +71,7 @@ tamagochi/
 | Модуль | Тип | Відповідальність | Стан |
 |---|---|---|---|
 | auth | `User` | дані облікового запису | ✅ |
-| auth | `Service` | `Register`, `Login`, `Refresh`, `RequestPasswordReset`, `ResetPassword` | ✅ |
+| auth | `Service` | `Register`, `Login`, `Refresh`, `RequestPasswordReset`, `ResetPassword`, `UpdateProfile`, `DeleteAccount` | ✅ |
 | auth | `UserRepository`, `VerificationRepository`, `PasswordResetRepository`, `RefreshStore`, `PasswordHasher`, `TokenIssuer`, `Mailer` | порти | ✅ + PostgreSQL, Redis, bcrypt, JWT, SMTP та in-memory адаптери |
 | pets | `Pet` | `Recompute` (ліниве обчислення), `Apply`, `CooldownLeft` | ✅ |
 | pets | `ActionRule` / `StatRule` | правила дій (кулдаун, ефект, предмет, очки) | ✅ |
@@ -144,7 +144,7 @@ erDiagram
     users ||--o| notification_preferences : "налаштовує"
     users ||--o{ friendships : "дружить / блокує"
 
-    users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at }
+    users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at; text avatar }
     email_verifications { text token_hash PK; text user_id FK; timestamptz expires_at }
     password_resets { text token_hash PK; text user_id FK; timestamptz expires_at }
     pets { text id PK; text owner_id FK,UK; text name; text appearance; float satiety; float mood; float energy; float cleanliness; timestamptz born_at; timestamptz updated_at; jsonb last_actions }
@@ -319,6 +319,7 @@ go run ./cmd/api                    # міграції застосуються 
 |---|---|---|
 | FR-AUTH-04 Скидання пароля за посиланням з листа | Див. розділ нижче | `go test ./internal/auth -run Reset`; сценарій через Mailpit |
 | FR-SOC-05 Приватність улюбленця й блокування гравців | Див. розділ нижче | `go test ./internal/social`; недруг отримує 403 на `GET /players/{id}/pet` |
+| FR-AUTH-05 Зміна нікнейма й аватара, видалення облікового запису | Див. розділ нижче | `go test ./internal/auth -run 'Profile\|Nickname\|Avatar\|Delete'`; «Профіль» у щоденнику |
 | NFR-USA-04 Контрастність WCAG 2.1 AA, `prefers-reduced-motion` | Див. розділ «Доступність» | `npm run contrast` (у CI); емуляція в DevTools |
 | NFR-REL-02 Щоденний бекап PostgreSQL | Див. розділ «Бекапи БД» у «Деплої» | `docker compose ps backup`; `restore.sh` |
 
@@ -359,6 +360,21 @@ go run ./cmd/api                    # міграції застосуються 
 В інтерфейсі: кнопка 🚫 біля друга і біля вхідного запиту (з підтвердженням), розділ «Заблоковані» в панелі друзів з кнопкою «Розблокувати».
 
 Код: [internal/social/social.go](internal/social/social.go) (`PlayerPet`, `Block`, `Unblock`, `Blocked`), запити в [friendships.sql](internal/platform/pg/queries/friendships.sql), тести в [internal/social/privacy_test.go](internal/social/privacy_test.go).
+
+### Профіль і видалення облікового запису (FR-AUTH-05)
+
+У щоденнику з'явилася панель «Профіль»: нікнейм, вибір аватара й «Видалити обліковий запис».
+
+| API | Що робить |
+|---|---|
+| `PATCH /me {nickname?, avatar?}` | змінює нікнейм і/або аватар, повертає оновленого `User`. Нікнейм перевіряється так само, як під час реєстрації (3–20 символів, без службових); зайнятий іншим гравцем (без урахування регістру) — 409; власний іншим регістром — можна. Порожнє тіло — 400 |
+| `DELETE /me {nickname}` | видаляє акаунт з усіма даними й очищує cookie сесії. Підтвердження — свій нікнейм (працює й для входу через Google/GitHub, де пароля немає); не збігається — 400 |
+
+**Аватари** — 8 готових (`cat`, `fox`, `bunny`, `bear`, `panda`, `frog`, `owl`, `chick`, enum `Avatar` у контракті), новий гравець отримує `cat`. Завантаження власних картинок свідомо немає: не треба зберігати файли й модерувати їх. Аватар видно в шапці, у списку друзів, у пошуку, у вхідних запитах і серед заблокованих. Колонка `users.avatar` — міграція [00007_user_avatar.sql](internal/platform/pg/migrations/00007_user_avatar.sql).
+
+**Що видаляється.** Один `DELETE FROM users`, решту прибирає `ON DELETE CASCADE`: улюбленець і його риси, інвентар, підтвердження email і посилання скидання пароля, прив'язки Google/GitHub, push-підписки, налаштування сповіщень, дружба, запити й блокування. Поточна refresh-сесія відкликається; сесії на інших пристроях більше не оновлюються, бо гравця немає (access-токен там доживає до 15 хв, але запити вже нічого не знаходять). Заплановані задачі `pet-engine` для видаленого улюбленця завершуються без дій. У браузері видаляються кеш API і локальні дані гри, і застосунок відкривається з повідомленням «Обліковий запис і всі дані видалено». Email і нікнейм після цього знову вільні.
+
+Код: [internal/auth/profile.go](internal/auth/profile.go), тести [internal/auth/profile_test.go](internal/auth/profile_test.go), інтерфейс [web/src/features/profile/ProfileSettings.tsx](web/src/features/profile/ProfileSettings.tsx).
 
 ## Доступність (NFR-USA-04)
 

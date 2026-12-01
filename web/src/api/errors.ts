@@ -35,6 +35,7 @@ export function errorText(err: unknown): string {
       return t("errors.generic");
     case "invalid":
       if (msg.includes("reset link")) return t("errors.resetInvalid");
+      if (msg.includes("confirmation does not match")) return t("errors.deleteConfirm");
       if (msg.includes("block yourself")) return t("errors.selfBlock");
       if (msg.includes("yourself")) return t("errors.selfRequest");
       if (msg.includes("search query") || msg.includes('parameter "nickname"')) return t("errors.searchTooShort");

@@ -20,6 +20,16 @@ function takeOAuthResult(): string | null {
   return OAUTH_MESSAGES[result] ?? OAUTH_MESSAGES.error;
 }
 
+// після видалення акаунта (FR-AUTH-05) застосунок відкривається з ?deleted=1
+function takeDeletedNotice(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("deleted") !== "1") return false;
+  params.delete("deleted");
+  const query = params.toString();
+  window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+  return true;
+}
+
 const PROVIDER_LABELS: Record<AuthProvider, string> = { google: "auth.withGoogle", github: "auth.withGithub" };
 
 export function AuthForm() {
@@ -30,6 +40,7 @@ export function AuthForm() {
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
   const [oauthMessage] = useState(takeOAuthResult);
+  const [deleted] = useState(takeDeletedNotice);
   const providers = useQuery({ queryKey: ["auth-providers"], queryFn: api.authProviders, staleTime: Infinity });
 
   const submit = useMutation({
@@ -53,6 +64,7 @@ export function AuthForm() {
   return (
     <form className="card mx-auto flex max-w-sm flex-col gap-3" onSubmit={onSubmit}>
       <h1 className="text-2xl">{t("auth.title")}</h1>
+      {deleted && <p role="status" className="text-sm font-bold text-mint-deep">{t("profile.deletedNotice")}</p>}
       {oauthMessage && <p role="alert" className="text-sm font-bold text-coral-deep">{t(oauthMessage)}</p>}
       <input className="field" type="email" placeholder={t("auth.email")} value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
       <input

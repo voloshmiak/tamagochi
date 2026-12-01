@@ -191,10 +191,18 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete the account with all its data (FR-AUTH-05)
+         * @description The player confirms by typing their nickname. The pet, inventory, friends, push subscriptions and settings are deleted too; the session cookies are cleared.
+         */
+        delete: operations["deleteMe"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change nickname and/or avatar (FR-AUTH-05)
+         * @description Nickname rules are the same as on sign-up; a nickname taken by another player answers 409.
+         */
+        patch: operations["updateMe"];
         trace?: never;
     };
     "/pets": {
@@ -520,9 +528,23 @@ export interface components {
             id: string;
             email: string;
             nickname: string;
+            avatar: components["schemas"]["Avatar"];
             emailVerified: boolean;
             /** Format: date-time */
             createdAt: string;
+        };
+        /**
+         * @description One of the ready-made avatars (FR-AUTH-05)
+         * @enum {string}
+         */
+        Avatar: "cat" | "fox" | "bunny" | "bear" | "panda" | "frog" | "owl" | "chick";
+        UpdateProfileRequest: {
+            nickname?: string;
+            avatar?: components["schemas"]["Avatar"];
+        };
+        DeleteAccountRequest: {
+            /** @description Your current nickname */
+            nickname: string;
         };
         CreatePetRequest: {
             name: string;
@@ -634,6 +656,7 @@ export interface components {
         Player: {
             id: string;
             nickname: string;
+            avatar: components["schemas"]["Avatar"];
         };
         PlayerList: {
             players: components["schemas"]["Player"][];
@@ -663,6 +686,7 @@ export interface components {
         Friend: {
             id: string;
             nickname: string;
+            avatar: components["schemas"]["Avatar"];
             pet?: components["schemas"]["FriendPet"];
         };
         FriendList: {
@@ -945,6 +969,57 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Account deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     createPet: {

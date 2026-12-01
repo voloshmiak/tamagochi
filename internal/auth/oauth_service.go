@@ -76,7 +76,7 @@ func (s *Service) userForIdentity(ctx context.Context, ident Identity) (User, bo
 	if err != nil {
 		return User{}, false, err
 	}
-	u = User{ID: id.New(), Email: email, Nickname: nickname, PasswordHash: []byte{}, EmailVerified: true, CreatedAt: now}
+	u = User{ID: id.New(), Email: email, Nickname: nickname, PasswordHash: []byte{}, EmailVerified: true, CreatedAt: now, Avatar: DefaultAvatar}
 	if err := s.users.Create(ctx, u); err != nil {
 		return User{}, false, err
 	}

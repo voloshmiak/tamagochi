@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type Friend, type Stats } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { avatarEmoji } from "../profile/avatars";
 import { statusOf } from "../home/HomePage";
 import { useBlock } from "./useBlock";
 
@@ -68,7 +69,7 @@ function FriendRow({ friend, onBlock, blocking }: { friend: Friend; onBlock: () 
         return (
             <li className="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold">{friend.nickname}</p>
+                    <p className="truncate font-bold"><span aria-hidden>{avatarEmoji(friend.avatar)}</span> {friend.nickname}</p>
                     <p className="text-xs text-muted">{t("friends.noPet")}</p>
                 </div>
                 <BlockButton name={friend.nickname} onClick={onBlock} disabled={blocking} />
@@ -80,7 +81,7 @@ function FriendRow({ friend, onBlock, blocking }: { friend: Friend; onBlock: () 
     return (
         <li className="flex flex-col gap-1 rounded-xl bg-canvas px-3 py-2 text-sm">
             <div className="flex items-center gap-2">
-                <span className="flex-1 truncate font-bold">{friend.nickname}</span>
+                <span className="flex-1 truncate font-bold"><span aria-hidden>{avatarEmoji(friend.avatar)}</span> {friend.nickname}</span>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[status]}`}>{t(`pet.status.${status}`)}</span>
                 <BlockButton name={friend.nickname} onClick={onBlock} disabled={blocking} />
             </div>

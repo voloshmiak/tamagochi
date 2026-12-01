@@ -14,7 +14,7 @@ type Handler struct {
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
 func playerView(p Player) oapi.Player {
-	return oapi.Player{Id: p.ID, Nickname: p.Nickname}
+	return oapi.Player{Id: p.ID, Nickname: p.Nickname, Avatar: oapi.Avatar(p.Avatar)}
 }
 
 func (h *Handler) SearchPlayers(w http.ResponseWriter, r *http.Request, params oapi.SearchPlayersParams) {
@@ -84,7 +84,7 @@ func (h *Handler) ListFriends(w http.ResponseWriter, r *http.Request) {
 	}
 	out := oapi.FriendList{Friends: make([]oapi.Friend, len(friends))}
 	for i, f := range friends {
-		item := oapi.Friend{Id: f.ID, Nickname: f.Nickname}
+		item := oapi.Friend{Id: f.ID, Nickname: f.Nickname, Avatar: oapi.Avatar(f.Avatar)}
 		if f.Pet != nil {
 			pet := petView(*f.Pet)
 			item.Pet = &pet
