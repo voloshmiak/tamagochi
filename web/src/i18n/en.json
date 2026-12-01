@@ -33,7 +33,7 @@
     "oauthNoEmail": "The provider did not share a verified email.",
     "tooMany": "Too many attempts. Try again in {{minutes}} min."
   },
-    "errors": {
+  "errors": {
     "generic": "Something went wrong. Please try again.",
     "network": "No connection to the server. Check your internet.",
     "invalid": "Please check the entered data.",
@@ -51,14 +51,14 @@
     "noItem": "Your backpack doesn't have the required item.",
     "waitSeconds": "Please wait {{s}} more s.",
     "waitMinutes": "Please wait {{minutes}} more min.",
-      "playerNotFound": "No player with this nickname.",
-      "selfRequest": "You can't send a friend request to yourself.",
-      "searchTooShort": "Enter at least 2 characters.",
-      "requestExists": "You have already sent a request to this player.",
-      "incomingRequest": "This player has already sent you a friend request.",
-      "alreadyFriends": "You are already friends.",
-      "cannotRequest": "Couldn't send a request to this player.",
-      "requestGone": "This request is no longer active."
+    "playerNotFound": "No player with this nickname.",
+    "selfRequest": "You can't send a friend request to yourself.",
+    "searchTooShort": "Enter at least 2 characters.",
+    "requestExists": "You have already sent a request to this player.",
+    "incomingRequest": "This player has already sent you a friend request.",
+    "alreadyFriends": "You are already friends.",
+    "cannotRequest": "Couldn't send a request to this player.",
+    "requestGone": "This request is no longer active."
   },
   "friends": {
     "title": "Friends",
@@ -73,7 +73,7 @@
     "acceptFrom": "Accept request from {{name}}",
     "declineFrom": "Decline request from {{name}}"
   },
-    "offline": {
+  "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."
   },
   "pet": {
