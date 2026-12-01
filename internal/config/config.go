@@ -38,10 +38,26 @@ type Config struct {
 	Google OAuthClient
 	GitHub OAuthClient
 
+	LLM LLM
+
 	WorkerConcurrency int
 	MetricsAddr       string
 	// APIMetricsAddr — окремий порт /metrics у API (NFR-MNT-05); назовні його не відкриваємо
 	APIMetricsAddr string
+}
+
+const (
+	LLMNone   = "none"
+	LLMClaude = "claude"
+	LLMLocal  = "local"
+)
+
+type LLM struct {
+	Provider string
+	Model    string
+	APIKey   string
+	BaseURL  string
+	Timeout  time.Duration
 }
 
 type VAPID struct {
@@ -87,6 +103,13 @@ func Load() (Config, error) {
 			PrivateKey: os.Getenv("VAPID_PRIVATE_KEY"),
 			Subject:    cmp.Or(os.Getenv("VAPID_SUBJECT"), "mailto:admin@tamagochi.local"),
 		},
+		LLM: LLM{
+			Provider: strings.ToLower(cmp.Or(os.Getenv("LLM_PROVIDER"), LLMNone)),
+			Model:    os.Getenv("LLM_MODEL"),
+			APIKey:   cmp.Or(os.Getenv("LLM_API_KEY"), os.Getenv("ANTHROPIC_API_KEY")),
+			BaseURL:  os.Getenv("LLM_BASE_URL"),
+			Timeout:  duration("LLM_TIMEOUT", 8*time.Second, &errs),
+		},
 		Google: OAuthClient{ID: os.Getenv("GOOGLE_CLIENT_ID"), Secret: os.Getenv("GOOGLE_CLIENT_SECRET")},
 		GitHub: OAuthClient{ID: os.Getenv("GITHUB_CLIENT_ID"), Secret: os.Getenv("GITHUB_CLIENT_SECRET")},
 		SMTP: SMTP{
@@ -114,6 +137,18 @@ func Load() (Config, error) {
 	}
 	if c.WorkerConcurrency <= 0 {
 		errs = append(errs, fmt.Errorf("WORKER_CONCURRENCY must be positive, got %d", c.WorkerConcurrency))
+	}
+	switch c.LLM.Provider {
+	case LLMNone, LLMLocal:
+	case LLMClaude:
+		if c.LLM.APIKey == "" {
+			errs = append(errs, errors.New("LLM_API_KEY is required when LLM_PROVIDER=claude"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("LLM_PROVIDER must be one of none, claude, local, got %q", c.LLM.Provider))
+	}
+	if c.LLM.Timeout <= 0 {
+		errs = append(errs, fmt.Errorf("LLM_TIMEOUT must be positive, got %s", c.LLM.Timeout))
 	}
 	if (c.VAPID.PublicKey == "") != (c.VAPID.PrivateKey == "") {
 		errs = append(errs, errors.New("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together"))

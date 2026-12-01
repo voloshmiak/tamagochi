@@ -21,8 +21,14 @@ type Prompt struct {
 	User   string
 }
 
+type Completion struct {
+	Text         string
+	InputTokens  int
+	OutputTokens int
+}
+
 type Provider interface {
-	Generate(ctx context.Context, p Prompt) (string, error)
+	Generate(ctx context.Context, p Prompt) (Completion, error)
 }
 
 type Cache interface {
