@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, type Action, type Pet, type Reaction, type Stats } from "../../api/client";
+import { api, ApiError, type Action, type Pet, type Stats } from "../../api/client";
 import { PetFigure, type Feeling } from "../../components/PetFigure";
 import { Backpack } from "../../components/Backpack";
 import { Panel } from "../../components/Panel";
@@ -48,7 +48,6 @@ export function HomePage() {
   const qc = useQueryClient();
   const online = useOnline();
   const progressQuest = useUI((s) => s.progressQuest);
-  const [reaction, setReaction] = useState<Reaction>();
   const [anim, setAnim] = useState<Anim>();
   const animTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(animTimer.current), []);
@@ -63,7 +62,6 @@ export function HomePage() {
     onSuccess: (res, action) => {
       progressQuest(action);
       qc.setQueryData(["pet"], res.pet);
-      setReaction(res.reaction);
       setAnim({ action, id: Date.now() });
       window.clearTimeout(animTimer.current);
       animTimer.current = window.setTimeout(() => setAnim(undefined), 2800);
@@ -89,11 +87,7 @@ export function HomePage() {
         <Room
           pet={pet.data}
           anim={anim}
-          bubble={
-            reaction
-              ? t(`pet.behavior.${reaction.behavior}`, { name: pet.data.name, defaultValue: t("pet.idle", { name: pet.data.name }) })
-              : undefined
-          }
+          bubble={t(`pet.behavior.${pet.data.behavior}`, { name: pet.data.name, defaultValue: t("pet.idle", { name: pet.data.name }) })}
         />
         <div className="flex flex-wrap justify-center gap-2 rounded-3xl bg-white p-2 shadow-[0_8px_24px_-12px_rgba(106,72,201,.25)] sm:rounded-full">
           {ACTION_STYLE.map(({ action, icon, cls }) => {
