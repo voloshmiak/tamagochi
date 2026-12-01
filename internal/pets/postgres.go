@@ -44,16 +44,20 @@ func (r PgPetRepository) Create(ctx context.Context, p *Pet) error {
 	if err != nil {
 		return fmt.Errorf("create pet: %w", err)
 	}
+	if err := saveTraits(ctx, q, p); err != nil {
+		return fmt.Errorf("create pet traits: %w", err)
+	}
+	return nil
+}
+
+func saveTraits(ctx context.Context, q *pgdb.Queries, p *Pet) error {
 	traits := slices.Sorted(maps.Keys(p.Traits))
 	weights := make([]float64, len(traits))
 	names := make([]string, len(traits))
 	for i, t := range traits {
 		names[i], weights[i] = string(t), p.Traits[t]
 	}
-	if err := q.InsertPetTraits(ctx, pgdb.InsertPetTraitsParams{PetID: p.ID, Traits: names, Weights: weights}); err != nil {
-		return fmt.Errorf("create pet traits: %w", err)
-	}
-	return nil
+	return q.UpsertPetTraits(ctx, pgdb.UpsertPetTraitsParams{PetID: p.ID, Traits: names, Weights: weights})
 }
 
 func (r PgPetRepository) ByOwner(ctx context.Context, ownerID string) (*Pet, error) {
@@ -109,7 +113,8 @@ func (r PgPetRepository) Save(ctx context.Context, p *Pet) error {
 	if err != nil {
 		return err
 	}
-	n, err := pg.Queries(ctx, r.Pool).UpdatePet(ctx, pgdb.UpdatePetParams{
+	q := pg.Queries(ctx, r.Pool)
+	n, err := q.UpdatePet(ctx, pgdb.UpdatePetParams{
 		ID:          p.ID,
 		Name:        p.Name,
 		Appearance:  p.Appearance,
@@ -125,6 +130,9 @@ func (r PgPetRepository) Save(ctx context.Context, p *Pet) error {
 	}
 	if n == 0 {
 		return ErrPetNotFound
+	}
+	if err := saveTraits(ctx, q, p); err != nil {
+		return fmt.Errorf("save pet traits: %w", err)
 	}
 	return nil
 }

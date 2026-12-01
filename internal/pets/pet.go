@@ -107,7 +107,9 @@ func (p *Pet) Apply(rule ActionRule, now time.Time) error {
 	if left := p.CooldownLeft(rule, now); left > 0 {
 		return &CooldownError{Action: rule.Action(), Left: left}
 	}
+	before := p.BrainInput()
 	p.Stats = rule.Effect(p.Stats).clamp()
+	p.Traits = p.Traits.Drift(brain.Event(rule.Action()), before)
 	p.LastActions[rule.Action()] = now
 	p.UpdatedAt = now
 	return nil
