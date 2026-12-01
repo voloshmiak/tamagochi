@@ -1,0 +1,136 @@
+# Продакшн-розгортання на одному хмарному вузлі (Лаб. 2, рис. 3).
+# Образи не збираються на сервері: їх збирає GitHub Actions і кладе в GHCR,
+# а сервер лише завантажує потрібну версію (IMAGE_TAG) і перезапускає контейнери.
+# Назовні відкриті тільки порти Caddy (80, 443); postgres, redis і api доступні лише всередині мережі Compose.
+#
+# Запуск на сервері (з /opt/tamagochi, поруч лежить .env):
+#   docker compose pull && docker compose up -d --wait
+
+name: tamagochi
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  APP_ENV: production
+  PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is not set in .env}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set in .env}
+  DATABASE_URL: postgres://tamagochi:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set in .env}@postgres:5432/tamagochi?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@tamagochi.local}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tamagochi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set in .env}
+      POSTGRES_DB: tamagochi
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tamagochi -d tamagochi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # AOF: сесії, лічильники й черга задач переживають перезапуск redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  api:
+    image: ${REGISTRY:?REGISTRY is not set in .env}/tamagochi-api:${IMAGE_TAG:-latest}
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+    environment:
+      <<: *app-env
+      HTTP_ADDR: ":8080"
+      MIGRATE_ON_START: "true"
+      COOKIE_SECURE: "true"
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      SMTP_ADDR: ${SMTP_ADDR:-}
+      SMTP_FROM: ${SMTP_FROM:-Tamagochi <no-reply@tamagochi.local>}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  pet-engine:
+    image: ${REGISTRY:?REGISTRY is not set in .env}/tamagochi-api:${IMAGE_TAG:-latest}
+    command: ["pet-engine"]
+    environment:
+      <<: *app-env
+      MIGRATE_ON_START: "false"
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+      METRICS_ADDR: ":9090" # метрики лише всередині мережі, порт назовні не відкриваємо
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  caddy:
+    image: ${REGISTRY:?REGISTRY is not set in .env}/tamagochi-caddy:${IMAGE_TAG:-latest}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS is not set in .env}
+      TLS_ISSUER: ${TLS_ISSUER:?TLS_ISSUER is not set in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is not set in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - caddy_data:/data # сертифікати Let's Encrypt: без тому Caddy перевипускав би їх після кожного деплою
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:
