@@ -367,11 +367,39 @@ sudo bash -c 'cd /opt/tamagochi && docker compose ps'              # стан к
 sudo bash -c 'cd /opt/tamagochi && docker compose logs -f api'     # логи
 # відкат на попередню версію (тег — SHA коміту, образи лишаються в GHCR)
 sudo bash -c "cd /opt/tamagochi && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .env && docker compose up -d --wait"
-# резервна копія БД
-sudo bash -c 'cd /opt/tamagochi && docker compose exec -T postgres pg_dump -U tamagochi tamagochi' | gzip > backup-$(date +%F).sql.gz
 ```
 
 Без SMTP посилання підтвердження email пишеться в лог `api`: `sudo bash -c 'cd /opt/tamagochi && docker compose logs api' | grep -i verification`.
+
+### Бекапи БД (NFR-REL-02)
+
+| Параметр | Значення |
+|---|---|
+| Розклад | щодня о `BACKUP_AT` за UTC (типово 02:30 UTC = 04:30 за Києвом узимку) + одразу після старту, якщо свіжого бекапу немає |
+| RPO 24 год | один повний дамп на добу; healthcheck сервісу `backup` червоний, якщо найновішому бекапу понад 25 год, і тоді деплой зупиняється на `--wait` |
+| Зберігання 7 днів | 7 найновіших щоденних копій у `/opt/tamagochi/backups` (`BACKUP_KEEP`). Рахуються файли, а не дні: якщо бекапи кілька днів падали, старі копії не видаляються |
+| Перевірка | кожен дамп одразу відновлюється в тимчасову базу і рахуються `users`/`pets`; у теку потрапляє лише перевірений файл |
+| RTO 4 год | відновлення скриптом займає хвилини; основний час — рішення, з якої копії відновлюватись |
+
+Сервіс `backup` у [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) запускає [deploy/backup.sh](deploy/backup.sh) в образі `postgres:17-alpine` (та сама версія `pg_dump`, що й у бази). Дамп у форматі `pg_dump --format=custom`. Файли доступні лише root (у них email і хеші паролів).
+
+```bash
+sudo bash -c 'cd /opt/tamagochi && docker compose ps backup'            # healthy = є свіжий перевірений бекап
+sudo bash -c 'cd /opt/tamagochi && docker compose logs backup'          # журнал: start / restore check ok / done / removed
+sudo ls -lh /opt/tamagochi/backups                                      # самі файли
+sudo bash -c 'cd /opt/tamagochi && docker compose exec backup sh /usr/local/bin/backup.sh now'   # разовий бекап
+```
+
+**Відновлення** — [deploy/restore.sh](deploy/restore.sh): спершу робить бекап поточного стану (`pre-restore-…`), зупиняє `api` і `pet-engine`, перестворює базу з дампу, піднімає все й чекає healthcheck-ів.
+
+```bash
+sudo bash /opt/tamagochi/restore.sh                                     # список бекапів
+sudo bash /opt/tamagochi/restore.sh backups/daily-2026-12-02T023000Z.dump
+```
+
+Перевірка відновлення (вручну, раз на спринт): зареєструвати тестового гравця → `backup.sh now` → видалити гравця в БД → `restore.sh` з цього файлу → гравець знову входить. Скрипт друкує, скільки секунд зайняло відновлення.
+
+Обмеження: копії лежать на диску тієї ж VM (керований диск Azure сам зберігається в трьох копіях, але видалення VM знищить і бекапи). Позамашинну копію (Azure Blob Storage) можна додати в наступних спринтах.
 
 ## Команда та ролі
 
