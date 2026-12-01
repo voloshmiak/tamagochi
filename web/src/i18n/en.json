@@ -70,7 +70,9 @@
     "alreadyFriends": "You are already friends.",
     "cannotRequest": "Couldn't send a request to this player.",
     "requestGone": "This request is no longer active.",
-    "resetInvalid": "The reset link is invalid or has expired. Request a new one."
+    "resetInvalid": "The reset link is invalid or has expired. Request a new one.",
+    "petPrivate": "Only friends can see this pet.",
+    "selfBlock": "You can't block yourself."
   },
   "friends": {
     "title": "Friends",
@@ -94,7 +96,14 @@
       "child": "child",
       "teen": "teen",
       "adult": "adult"
-    }
+    },
+    "block": "Block",
+    "blockName": "Block {{name}}",
+    "blockConfirm": "Block {{name}}? You will stop being friends, they won't be able to send you requests or see your pet.",
+    "blocked": "Blocked",
+    "unblock": "Unblock",
+    "unblockName": "Unblock {{name}}",
+    "unblockHint": "After unblocking you are not friends: send a new request if you want."
   },
   "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."

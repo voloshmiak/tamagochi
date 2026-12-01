@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -79,6 +80,30 @@ func (r PgRepository) FriendIDs(ctx context.Context, user string) ([]string, err
 	ids, err := pg.Queries(ctx, r.Pool).FriendIDs(ctx, user)
 	if err != nil {
 		return nil, fmt.Errorf("load friends: %w", err)
+	}
+	return ids, nil
+}
+
+func (r PgRepository) Block(ctx context.Context, blocker, blocked string, at time.Time) error {
+	err := pg.Queries(ctx, r.Pool).BlockPlayer(ctx, pgdb.BlockPlayerParams{Blocker: blocker, Blocked: blocked, CreatedAt: at})
+	if err != nil {
+		return fmt.Errorf("block player: %w", err)
+	}
+	return nil
+}
+
+func (r PgRepository) Unblock(ctx context.Context, blocker, blocked string) (bool, error) {
+	n, err := pg.Queries(ctx, r.Pool).UnblockPlayer(ctx, pgdb.UnblockPlayerParams{Blocker: blocker, Blocked: blocked})
+	if err != nil {
+		return false, fmt.Errorf("unblock player: %w", err)
+	}
+	return n > 0, nil
+}
+
+func (r PgRepository) BlockedIDs(ctx context.Context, blocker string) ([]string, error) {
+	ids, err := pg.Queries(ctx, r.Pool).BlockedIDs(ctx, blocker)
+	if err != nil {
+		return nil, fmt.Errorf("load blocked players: %w", err)
 	}
 	return ids, nil
 }

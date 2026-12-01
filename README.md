@@ -84,7 +84,7 @@ tamagochi/
 | trade | `Offer` | пропозиція обміну та її стани | ✅ |
 | trade | `Service`, `IdempotencyStore` | сценарії обміну | заглушки |
 | pets | `Service.ReserveItems`, `ReleaseItems`, `ExchangeItems` | реалізація `trade.InventoryPort`: атомарно, з блокуванням інвентарів у сталому порядку | ✅ |
-| social | `Relation`, `Service`, `Repository` | дружба, блокування | заглушки |
+| social | `Relation`, `Service`, `Repository`, `UserDirectory`, `PetDirectory` | пошук гравців, запити в друзі, список друзів, приватність улюбленця, блокування | ✅ + PostgreSQL та in-memory адаптери |
 | leaderboard | `Entry`, `Service`, `Store` | рейтинги | заглушки |
 | notify | `Service`, `Preferences`, `SubscriptionStore`, `PreferenceStore`, `Sender` | підписки, типи, тихі години, ліміт 5/добу, видалення підписки на 410 | ✅ + PostgreSQL, Redis, Web Push та in-memory адаптери |
 | auth | `OAuthProvider`, `IdentityRepository`, `LoginGuard` | вхід через Google/GitHub, 5 невдалих входів за 15 хв | ✅ |
@@ -142,6 +142,7 @@ erDiagram
     users ||--o{ user_identities : "входить через"
     users ||--o{ push_subscriptions : "отримує"
     users ||--o| notification_preferences : "налаштовує"
+    users ||--o{ friendships : "дружить / блокує"
 
     users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at }
     email_verifications { text token_hash PK; text user_id FK; timestamptz expires_at }
@@ -154,9 +155,10 @@ erDiagram
     user_identities { text provider PK; text subject PK; text user_id FK; timestamptz created_at }
     push_subscriptions { text endpoint PK; text user_id FK; text p256dh; text auth; timestamptz created_at }
     notification_preferences { text user_id PK,FK; text_array disabled_kinds; bool quiet_enabled; int quiet_from; int quiet_to; text timezone; text lang }
+    friendships { text from_user PK,FK; text to_user PK,FK; text status; timestamptz created_at }
 ```
 
-Показники улюбленця мають `CHECK (… BETWEEN 0 AND 100)`, кількість предметів — `CHECK (quantity > 0)`, email і нікнейм (без урахування регістру) — унікальні індекси.
+Показники улюбленця мають `CHECK (… BETWEEN 0 AND 100)`, кількість предметів — `CHECK (quantity > 0)`, email і нікнейм (без урахування регістру) — унікальні індекси. У `friendships` одна пара гравців — один рядок (унікальний індекс на `LEAST/GREATEST`), `status` — `pending`, `accepted` або `blocked` (тоді `from_user` — той, хто заблокував).
 
 ## Запуск інтегрованої системи
 
@@ -316,6 +318,7 @@ go run ./cmd/api                    # міграції застосуються 
 | Вимога | Як виконано | Як перевірити |
 |---|---|---|
 | FR-AUTH-04 Скидання пароля за посиланням з листа | Див. розділ нижче | `go test ./internal/auth -run Reset`; сценарій через Mailpit |
+| FR-SOC-05 Приватність улюбленця й блокування гравців | Див. розділ нижче | `go test ./internal/social`; недруг отримує 403 на `GET /players/{id}/pet` |
 | NFR-USA-04 Контрастність WCAG 2.1 AA, `prefers-reduced-motion` | Див. розділ «Доступність» | `npm run contrast` (у CI); емуляція в DevTools |
 | NFR-REL-02 Щоденний бекап PostgreSQL | Див. розділ «Бекапи БД» у «Деплої» | `docker compose ps backup`; `restore.sh` |
 
@@ -339,6 +342,23 @@ go run ./cmd/api                    # міграції застосуються 
 Перевірка локально: `docker compose up --build` → https://localhost:8443 → «Забули пароль?» → лист у Mailpit (http://localhost:8025) → посилання → новий пароль → вхід. Повторне відкриття того самого посилання показує «Посилання для скидання недійсне або застаріло». Тести: `go test ./internal/auth -run Reset` (одноразовість, межа 1 години, короткий пароль, невідомий email, обмеження частоти листів).
 
 Обмеження: уже відкриті сесії на інших пристроях після скидання не завершуються (access-токен живе до 15 хв, refresh — до виходу); примусовий вихід з усіх пристроїв — окрема задача.
+
+### Приватність улюбленця й блокування (FR-SOC-05)
+
+Улюбленця гравця бачать лише він сам і його друзі. Усі інші отримують **403** — і недруг, і той, чий запит ще не прийнято, і заблокований, і неіснуючий гравець (однакова відповідь не розкриває, хто є в грі).
+
+| API | Відповідь |
+|---|---|
+| `GET /players/{userId}/pet` | 200 — свій або друга; 403 — усім іншим; 404 — у друга ще немає улюбленця |
+| `PUT /players/{userId}/block` | 204; повторне блокування нічого не змінює; 400 — себе; 404 — немає такого гравця |
+| `DELETE /players/{userId}/block` | 204; 404 — цього гравця ви не блокували |
+| `GET /players/blocked` | список заблокованих вами (новіші першими) |
+
+Що робить блокування: дружба й запити між гравцями видаляються (один рядок `friendships` стає `blocked`, `from_user` — хто заблокував, одним `INSERT … ON CONFLICT DO UPDATE`); заблокований не може надіслати запит (409 «cannot send a friend request», без згадки про блокування) і не бачить улюбленця; зі списку друзів (`GET /friends`) він теж зникає, а WebSocket і так віддає кожному лише події власного улюбленця. Розблокування не повертає дружбу: потрібен новий запит. Якщо пару вже заблокував інший гравець, зустрічне блокування нічого не змінює — контакту й так немає.
+
+В інтерфейсі: кнопка 🚫 біля друга і біля вхідного запиту (з підтвердженням), розділ «Заблоковані» в панелі друзів з кнопкою «Розблокувати».
+
+Код: [internal/social/social.go](internal/social/social.go) (`PlayerPet`, `Block`, `Unblock`, `Blocked`), запити в [friendships.sql](internal/platform/pg/queries/friendships.sql), тести в [internal/social/privacy_test.go](internal/social/privacy_test.go).
 
 ## Доступність (NFR-USA-04)
 

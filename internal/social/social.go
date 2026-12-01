@@ -73,6 +73,12 @@ var (
 	ErrAlreadyFriends = fmt.Errorf("%w: you are already friends", apperr.ErrConflict)
 	ErrCannotRequest  = fmt.Errorf("%w: cannot send a friend request to this player", apperr.ErrConflict)
 	ErrNoRequest      = fmt.Errorf("%w: friend request", apperr.ErrNotFound)
+	ErrSelfBlock      = fmt.Errorf("%w: cannot block yourself", apperr.ErrInvalid)
+	ErrNotBlocked     = fmt.Errorf("%w: player is not blocked", apperr.ErrNotFound)
+	// ErrNotFriends — чужий улюбленець прихований (FR-SOC-05). Однакова відповідь для недруга,
+	// заблокованого й неіснуючого гравця, щоб не можна було дізнатися, хто є в грі.
+	ErrNotFriends  = fmt.Errorf("%w: only friends can see this pet", apperr.ErrForbidden)
+	ErrPetNotFound = fmt.Errorf("%w: pet", apperr.ErrNotFound)
 )
 
 // Repository зберігає зв'язки. Get шукає зв'язок пари в будь-якому напрямку.
@@ -88,6 +94,13 @@ type Repository interface {
 	DeleteRequest(ctx context.Context, from, to string) (bool, error)
 	// FriendIDs повертає id гравців, з якими user має прийняту дружбу
 	FriendIDs(ctx context.Context, user string) ([]string, error)
+	// Block замінює будь-який зв'язок пари (дружбу, запит) блокуванням blocker → blocked.
+	// Якщо пару вже заблокував хтось із двох, нічого не змінює.
+	Block(ctx context.Context, blocker, blocked string, at time.Time) error
+	// Unblock знімає блокування blocker → blocked; false, якщо його не було
+	Unblock(ctx context.Context, blocker, blocked string) (bool, error)
+	// BlockedIDs повертає id гравців, яких заблокував blocker (новіші першими)
+	BlockedIDs(ctx context.Context, blocker string) ([]string, error)
 }
 
 // UserDirectory — доступ до гравців з модуля auth без прямої залежності від нього.
@@ -236,8 +249,70 @@ func (s *Service) Remove(ctx context.Context, user, friend string) error {
 	return apperr.ErrNotImplemented
 }
 
+// Block блокує гравця other (FR-SOC-05): дружба й запити між ними зникають,
+// other більше не може надіслати запит у друзі й не бачить улюбленця user.
 func (s *Service) Block(ctx context.Context, user, other string) error {
-	return apperr.ErrNotImplemented
+	if user == other {
+		return ErrSelfBlock
+	}
+	if _, err := s.users.ByID(ctx, other); err != nil {
+		return err
+	}
+	return s.repo.Block(ctx, user, other, s.clock.Now())
+}
+
+// Unblock знімає блокування. Дружба при цьому не повертається: треба надіслати новий запит.
+func (s *Service) Unblock(ctx context.Context, user, other string) error {
+	ok, err := s.repo.Unblock(ctx, user, other)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotBlocked
+	}
+	return nil
+}
+
+// Blocked повертає гравців, яких заблокував user.
+func (s *Service) Blocked(ctx context.Context, user string) ([]Player, error) {
+	ids, err := s.repo.BlockedIDs(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	players := make([]Player, 0, len(ids))
+	for _, id := range ids {
+		p, err := s.users.ByID(ctx, id)
+		if errors.Is(err, ErrPlayerNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		players = append(players, p)
+	}
+	return players, nil
+}
+
+// PlayerPet повертає улюбленця гравця owner, якщо viewer — сам owner або його друг (FR-SOC-05).
+// Решта отримує ErrNotFriends (403).
+func (s *Service) PlayerPet(ctx context.Context, viewer, owner string) (PetSummary, error) {
+	if viewer != owner {
+		friends, err := s.AreFriends(ctx, viewer, owner)
+		if err != nil {
+			return PetSummary{}, err
+		}
+		if !friends {
+			return PetSummary{}, ErrNotFriends
+		}
+	}
+	pet, found, err := s.pets.PetSummary(ctx, owner)
+	if err != nil {
+		return PetSummary{}, err
+	}
+	if !found {
+		return PetSummary{}, ErrPetNotFound
+	}
+	return pet, nil
 }
 
 func (s *Service) AreFriends(ctx context.Context, a, b string) (bool, error) {

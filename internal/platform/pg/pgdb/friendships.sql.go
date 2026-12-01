@@ -28,6 +28,52 @@ func (q *Queries) AcceptFriendRequest(ctx context.Context, arg AcceptFriendReque
 	return result.RowsAffected(), nil
 }
 
+const blockPlayer = `-- name: BlockPlayer :exec
+INSERT INTO friendships (from_user, to_user, status, created_at)
+VALUES ($1, $2, 'blocked', $3)
+ON CONFLICT (LEAST(from_user, to_user), GREATEST(from_user, to_user)) DO UPDATE
+SET from_user = EXCLUDED.from_user, to_user = EXCLUDED.to_user, status = 'blocked', created_at = EXCLUDED.created_at
+WHERE friendships.status <> 'blocked'
+`
+
+type BlockPlayerParams struct {
+	Blocker   string
+	Blocked   string
+	CreatedAt time.Time
+}
+
+// Блокування замінює дружбу чи запит цієї пари; якщо пару вже заблоковано (будь-ким), нічого не змінюється.
+func (q *Queries) BlockPlayer(ctx context.Context, arg BlockPlayerParams) error {
+	_, err := q.db.Exec(ctx, blockPlayer, arg.Blocker, arg.Blocked, arg.CreatedAt)
+	return err
+}
+
+const blockedIDs = `-- name: BlockedIDs :many
+SELECT to_user FROM friendships
+WHERE from_user = $1 AND status = 'blocked'
+ORDER BY created_at DESC
+`
+
+func (q *Queries) BlockedIDs(ctx context.Context, fromUser string) ([]string, error) {
+	rows, err := q.db.Query(ctx, blockedIDs, fromUser)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var to_user string
+		if err := rows.Scan(&to_user); err != nil {
+			return nil, err
+		}
+		items = append(items, to_user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createFriendship = `-- name: CreateFriendship :exec
 INSERT INTO friendships (from_user, to_user, status, created_at)
 VALUES ($1, $2, $3, $4)
@@ -147,4 +193,22 @@ func (q *Queries) IncomingFriendRequests(ctx context.Context, toUser string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const unblockPlayer = `-- name: UnblockPlayer :execrows
+DELETE FROM friendships
+WHERE from_user = $1 AND to_user = $2 AND status = 'blocked'
+`
+
+type UnblockPlayerParams struct {
+	Blocker string
+	Blocked string
+}
+
+func (q *Queries) UnblockPlayer(ctx context.Context, arg UnblockPlayerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unblockPlayer, arg.Blocker, arg.Blocked)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

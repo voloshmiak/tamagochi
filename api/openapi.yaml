@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tamagotchi API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Contract between the PWA and the Go backend (NFR-MNT-01). This file is the single
     source of truth: the Go server interface (`internal/api/oapi`) and the TypeScript
@@ -296,6 +296,54 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlayerList" } } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+  /players/blocked:
+    get:
+      operationId: listBlockedPlayers
+      tags: [ social ]
+      summary: Players you have blocked, newest first (FR-SOC-05)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlayerList" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /players/{userId}/pet:
+    get:
+      operationId: getPlayerPet
+      tags: [ social ]
+      summary: A player's pet, visible only to their friends (FR-SOC-05)
+      description: >
+        Your own pet or a friend's pet. Everyone else (not friends, blocked or unknown player) gets 403,
+        so the answer does not tell whether the player exists. 404 if a friend has no pet yet.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FriendPet" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /players/{userId}/block:
+    put:
+      operationId: blockPlayer
+      tags: [ social ]
+      summary: Block a player (FR-SOC-05)
+      description: >
+        Removes the friendship and pending requests between you. The blocked player cannot send you
+        a friend request and does not see your pet. Blocking again is a no-op.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "204": { description: Blocked }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: unblockPlayer
+      tags: [ social ]
+      summary: Unblock a player; the friendship does not come back, send a new request (FR-SOC-05)
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "204": { description: Unblocked }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /friends:
     get:
       operationId: listFriends

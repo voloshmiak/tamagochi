@@ -1,106 +1,147 @@
 package social
 
 import (
-	"context"
-	"sort"
-	"sync"
+	"net/http"
+
+	"github.com/voloshmiak/tamagochi/internal/api/oapi"
+	"github.com/voloshmiak/tamagochi/internal/platform/httpx"
 )
 
-type MemoryRepository struct {
-	mu        sync.Mutex
-	relations []Relation
+type Handler struct {
+	svc *Service
 }
 
-func NewMemoryRepository() *MemoryRepository {
-	return &MemoryRepository{}
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+func playerView(p Player) oapi.Player {
+	return oapi.Player{Id: p.ID, Nickname: p.Nickname}
 }
 
-func (r *MemoryRepository) Get(_ context.Context, a, b string) (Relation, bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	rel, ok := r.find(a, b)
-	return rel, ok, nil
-}
-
-func (r *MemoryRepository) Create(_ context.Context, rel Relation) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, ok := r.find(rel.From, rel.To); ok {
-		return ErrRequestExists
+func (h *Handler) SearchPlayers(w http.ResponseWriter, r *http.Request, params oapi.SearchPlayersParams) {
+	players, err := h.svc.Search(r.Context(), httpx.UserID(r.Context()), params.Nickname)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
-	r.relations = append(r.relations, rel)
-	return nil
+	out := oapi.PlayerList{Players: make([]oapi.Player, len(players))}
+	for i, p := range players {
+		out.Players[i] = playerView(p)
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }
 
-func (r *MemoryRepository) Incoming(_ context.Context, user string) ([]Relation, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []Relation
-	for _, rel := range r.relations {
-		if rel.To == user && rel.Status == StatusPending {
-			out = append(out, rel)
+func (h *Handler) SendFriendRequest(w http.ResponseWriter, r *http.Request) {
+	var req oapi.SendFriendRequestJSONRequestBody
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	rel, to, err := h.svc.SendRequest(r.Context(), httpx.UserID(r.Context()), req.Nickname)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, oapi.FriendRequest{
+		To:        playerView(to),
+		CreatedAt: rel.CreatedAt,
+	})
+}
+
+func (h *Handler) ListFriendRequests(w http.ResponseWriter, r *http.Request) {
+	requests, err := h.svc.IncomingRequests(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.IncomingFriendRequestList{Requests: make([]oapi.IncomingFriendRequest, len(requests))}
+	for i, req := range requests {
+		out.Requests[i] = oapi.IncomingFriendRequest{From: playerView(req.From), CreatedAt: req.CreatedAt}
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) AcceptFriendRequest(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Accept(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) DeclineFriendRequest(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Decline(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) ListFriends(w http.ResponseWriter, r *http.Request) {
+	friends, err := h.svc.FriendList(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.FriendList{Friends: make([]oapi.Friend, len(friends))}
+	for i, f := range friends {
+		item := oapi.Friend{Id: f.ID, Nickname: f.Nickname}
+		if f.Pet != nil {
+			pet := petView(*f.Pet)
+			item.Pet = &pet
 		}
+		out.Friends[i] = item
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
-	return out, nil
+	httpx.JSON(w, http.StatusOK, out)
 }
 
-func (r *MemoryRepository) AcceptRequest(_ context.Context, from, to string) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	i := r.pendingIndex(from, to)
-	if i < 0 {
-		return false, nil
+func petView(p PetSummary) oapi.FriendPet {
+	return oapi.FriendPet{
+		Name:       p.Name,
+		Appearance: p.Appearance,
+		Stage:      oapi.Stage(p.Stage),
+		Stats: oapi.Stats{
+			Satiety:     p.Satiety,
+			Mood:        p.Mood,
+			Energy:      p.Energy,
+			Cleanliness: p.Cleanliness,
+		},
 	}
-	r.relations[i].Status = StatusAccepted
-	return true, nil
 }
 
-func (r *MemoryRepository) DeleteRequest(_ context.Context, from, to string) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	i := r.pendingIndex(from, to)
-	if i < 0 {
-		return false, nil
+func (h *Handler) GetPlayerPet(w http.ResponseWriter, r *http.Request, userId string) {
+	pet, err := h.svc.PlayerPet(r.Context(), httpx.UserID(r.Context()), userId)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
-	r.relations = append(r.relations[:i], r.relations[i+1:]...)
-	return true, nil
+	httpx.JSON(w, http.StatusOK, petView(pet))
 }
 
-func (r *MemoryRepository) FriendIDs(_ context.Context, user string) ([]string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var ids []string
-	for _, rel := range r.relations {
-		if rel.Status != StatusAccepted {
-			continue
-		}
-		switch user {
-		case rel.From:
-			ids = append(ids, rel.To)
-		case rel.To:
-			ids = append(ids, rel.From)
-		}
+func (h *Handler) BlockPlayer(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Block(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
-	return ids, nil
+	w.WriteHeader(http.StatusNoContent)
 }
 
-// pendingIndex шукає очікуваний запит саме в напрямку from → to; викликати під r.mu
-func (r *MemoryRepository) pendingIndex(from, to string) int {
-	for i, rel := range r.relations {
-		if rel.From == from && rel.To == to && rel.Status == StatusPending {
-			return i
-		}
+func (h *Handler) UnblockPlayer(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Unblock(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
-	return -1
+	w.WriteHeader(http.StatusNoContent)
 }
 
-// find шукає зв'язок пари в будь-якому напрямку; викликати під r.mu
-func (r *MemoryRepository) find(a, b string) (Relation, bool) {
-	for _, rel := range r.relations {
-		if rel.From == a && rel.To == b || rel.From == b && rel.To == a {
-			return rel, true
-		}
+func (h *Handler) ListBlockedPlayers(w http.ResponseWriter, r *http.Request) {
+	players, err := h.svc.Blocked(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
-	return Relation{}, false
+	out := oapi.PlayerList{Players: make([]oapi.Player, len(players))}
+	for i, p := range players {
+		out.Players[i] = playerView(p)
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }

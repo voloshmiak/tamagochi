@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
 import { Panel } from "../../components/Panel";
+import { BlockedList } from "./BlockedList";
 import { FriendList } from "./FriendList";
 import { IncomingRequests } from "./IncomingRequests";
 
@@ -37,6 +38,7 @@ export function FriendsPanel() {
         <Panel title={`👥 ${t("friends.title")}`}>
             <IncomingRequests />
             <FriendList />
+            <BlockedList />
             <hr className="border-lilac/50" />
             <h3 className="text-sm font-bold">{t("friends.find")}</h3>
             <form onSubmit={onSearch} className="flex gap-2">

@@ -12,6 +12,7 @@ export type NotificationPreferences = components["schemas"]["NotificationPrefere
 export type PushSubscriptionBody = components["schemas"]["PushSubscription"];
 export type Player = components["schemas"]["Player"];
 export type Friend = components["schemas"]["Friend"];
+export type FriendPet = components["schemas"]["FriendPet"];
 
 export class ApiError extends Error {
   constructor(
@@ -88,6 +89,10 @@ export const api = {
       unwrap(http.POST("/friends/requests/{userId}/accept", { params: { path: { userId } } })),
   declineFriendRequest: (userId: string) =>
       unwrap(http.POST("/friends/requests/{userId}/decline", { params: { path: { userId } } })),
+  playerPet: (userId: string) => unwrap(http.GET("/players/{userId}/pet", { params: { path: { userId } } })),
+  blockedPlayers: () => unwrap(http.GET("/players/blocked")),
+  blockPlayer: (userId: string) => unwrap(http.PUT("/players/{userId}/block", { params: { path: { userId } } })),
+  unblockPlayer: (userId: string) => unwrap(http.DELETE("/players/{userId}/block", { params: { path: { userId } } })),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;
