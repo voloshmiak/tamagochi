@@ -1,0 +1,87 @@
+# Місячний звіт доступності (NFR-REL-01, ціль ≥ 99,5 %).
+# Простій — це час між відкриттям і закриттям issue з міткою `incident` (їх веде uptime.yml).
+# Запускається 1-го числа за минулий місяць; вручну: Actions → Availability report → Run workflow
+# (поле month у форматі 2026-11; порожнє — минулий місяць).
+name: Availability report
+
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Місяць YYYY-MM (порожньо — минулий)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          MONTH: ${{ inputs.month }}
+          TARGET: "99.5"
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const target = Number(process.env.TARGET);
+
+            let start;
+            if (process.env.MONTH) {
+              const [y, m] = process.env.MONTH.split("-").map(Number);
+              start = new Date(Date.UTC(y, m - 1, 1));
+            } else {
+              const now = new Date();
+              start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+            }
+            const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+            const until = Math.min(end, Date.now()); // для поточного місяця рахуємо до цієї миті
+            const total = until - start;
+            const month = start.toISOString().slice(0, 7);
+
+            const incidents = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, labels: "incident", state: "all", since: start.toISOString(),
+            });
+            let down = 0;
+            const rows = [];
+            for (const i of incidents) {
+              const from = Math.max(new Date(i.created_at), start);
+              const to = Math.min(i.closed_at ? new Date(i.closed_at) : Date.now(), until);
+              if (to <= from) continue;
+              down += to - from;
+              rows.push(`| [#${i.number}](${i.html_url}) | ${new Date(from).toISOString()} | ${Math.round((to - from) / 60000)} хв |`);
+            }
+            const availability = 100 * (1 - down / total);
+            const ok = availability >= target;
+            const allowed = Math.floor((total * (1 - target / 100)) / 60000);
+            const text = [
+              `## Доступність за ${month}: ${availability.toFixed(3)} % ${ok ? "✅" : "❌"}`,
+              ``,
+              `Ціль NFR-REL-01: ≥ ${target} % (допустимий простій за період ≈ ${allowed} хв).`,
+              `Простій: ${Math.round(down / 60000)} хв, аварій: ${rows.length}.`,
+              ``,
+              rows.length ? `| Аварія | Початок (UTC) | Тривалість |\n|---|---|---|\n${rows.join("\n")}` : `Аварій не було.`,
+              ``,
+              `Точність: перевірка кожні 5 хв (GitHub може запускати розклад із запізненням), тож коротші збої можуть не потрапити у звіт.`,
+            ].join("\n");
+
+            await core.summary.addRaw(text).write();
+            try {
+              await github.rest.issues.createLabel({ owner, repo, name: "availability-report", color: "0e8a16", description: "Місячний звіт доступності (NFR-REL-01)" });
+            } catch (e) {
+              if (e.status !== 422) throw e;
+            }
+            const issue = await github.rest.issues.create({
+              owner, repo, labels: ["availability-report"],
+              title: `📊 Доступність за ${month}: ${availability.toFixed(2)} % ${ok ? "✅" : "❌"}`,
+              body: text,
+            });
+            // звіт — це запис, а не задача: одразу закриваємо
+            await github.rest.issues.update({ owner, repo, issue_number: issue.data.number, state: "closed", state_reason: "completed" });
+            if (!ok) core.setFailed(`availability ${availability.toFixed(3)} % is below ${target} %`);

@@ -130,6 +130,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
 		Origins:  []string{cfg.PublicURL},
 		Realtime: realtime.NewHandler(hub, realtime.OwnerOnly{}, wsOrigins(cfg.PublicURL)),
+		Checks:   st.checks,
 	})
 }
 
@@ -226,6 +227,8 @@ type RouterOptions struct {
 	Limit    ratelimit.Limit
 	Origins  []string
 	Realtime http.Handler
+	// Checks — що перевіряє /readyz
+	Checks []HealthCheck
 }
 
 func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOptions) (http.Handler, error) {
@@ -240,7 +243,9 @@ func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOption
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, httpx.SecurityHeaders, httpx.CSRF(o.Origins...))
+	// /healthz — процес живий (healthcheck контейнера); /readyz — ще й БД і Redis відповідають (моніторинг)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	r.Get("/readyz", readyHandler(o.Checks))
 	notFound := func(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusNotFound, httpx.ErrorBody{Error: "not_found", Message: "no such endpoint"})
 	}
