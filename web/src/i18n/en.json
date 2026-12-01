@@ -251,6 +251,8 @@
     "language": "Language",
     "sound": "In-game sound",
     "volume": "Volume",
+    "reduceMotion": "Reduce motion",
+    "reduceMotionHint": "Stops pet movement and effects. Follows your system setting by default.",
     "notifications": "Notifications",
     "notificationsHint": "Push notifications on this device",
     "quiet": "Quiet hours",
