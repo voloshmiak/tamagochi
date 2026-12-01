@@ -11,6 +11,8 @@ export function errorText(err: unknown): string {
   switch (err.code) {
     case "rate_limited":
       return t("auth.tooMany", { minutes });
+    case "offline":
+      return t("errors.network");
     case "cooldown":
       return err.retryAfter < 60 ? t("errors.waitSeconds", { s: err.retryAfter }) : t("errors.waitMinutes", { minutes });
     case "unauthorized":

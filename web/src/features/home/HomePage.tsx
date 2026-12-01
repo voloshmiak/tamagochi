@@ -5,6 +5,7 @@ import { api, ApiError, type Action, type Pet, type Reaction, type Stats } from 
 import { PetFigure, type Feeling } from "../../components/PetFigure";
 import { Backpack } from "../../components/Backpack";
 import { Panel } from "../../components/Panel";
+import { useOnline } from "../offline/offline";
 import { useUI, today } from "../../store/ui";
 import { errorText } from "../../api/errors";
 import { DEMO } from "./demo";
@@ -45,6 +46,7 @@ function statusOf(stats: Stats): "great" | "ok" | "bad" {
 export function HomePage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const online = useOnline();
   const progressQuest = useUI((s) => s.progressQuest);
   const [reaction, setReaction] = useState<Reaction>();
   const [anim, setAnim] = useState<Anim>();
@@ -96,7 +98,7 @@ export function HomePage() {
           {ACTION_STYLE.map(({ action, icon, cls }) => {
             const wait = pet.data.cooldowns[action] ?? 0;
             return (
-              <button key={action} disabled={act.isPending || wait > 0} onClick={() => act.mutate(action)} className={`chunky ${cls}`}>
+              <button key={action} disabled={!online || act.isPending || wait > 0} onClick={() => act.mutate(action)} className={`chunky ${cls}`}>
                 <span aria-hidden>{icon}</span>
                 {t(`actions.${action}`)}
                 {wait > 0 && <span className="text-xs font-semibold">({t("cooldown", { s: wait })})</span>}

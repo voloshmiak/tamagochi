@@ -52,6 +52,9 @@
     "waitSeconds": "Please wait {{s}} more s.",
     "waitMinutes": "Please wait {{minutes}} more min."
   },
+    "offline": {
+    "banner": "You're offline. Showing the last known state — actions will be available once you're back online."
+  },
   "pet": {
     "createTitle": "Meet your pet",
     "name": "Pet name",
