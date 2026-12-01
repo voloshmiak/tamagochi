@@ -58,6 +58,7 @@ func newUserView(u User) oapi.User {
 		Nickname:      u.Nickname,
 		EmailVerified: u.EmailVerified,
 		CreatedAt:     u.CreatedAt,
+		Avatar:        oapi.Avatar(u.Avatar),
 	}
 }
 
@@ -168,6 +169,43 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, newUserView(u))
+}
+
+func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	var req oapi.UpdateMeJSONRequestBody
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	in := ProfileUpdate{Nickname: req.Nickname}
+	if req.Avatar != nil {
+		avatar := string(*req.Avatar)
+		in.Avatar = &avatar
+	}
+	u, err := h.svc.UpdateProfile(r.Context(), httpx.UserID(r.Context()), in)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, newUserView(u))
+}
+
+func (h *Handler) DeleteMe(w http.ResponseWriter, r *http.Request) {
+	var req oapi.DeleteMeJSONRequestBody
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	refresh := ""
+	if c, err := r.Cookie(refreshCookie); err == nil {
+		refresh = c.Value
+	}
+	if err := h.svc.DeleteAccount(r.Context(), httpx.UserID(r.Context()), req.Nickname, refresh); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	h.clearCookies(w)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) clearCookies(w http.ResponseWriter) {

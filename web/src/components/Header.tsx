@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { User } from "../api/client";
+import { avatarEmoji } from "../features/profile/avatars";
 import { useUI, type Tab } from "../store/ui";
 
 const TABS: Tab[] = ["room", "shop", "play", "diary"];
@@ -58,7 +59,7 @@ export function Header({ user, hasPet, onLogout }: { user?: User; hasPet: boolea
         </button>
         {user && (
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="max-w-[7rem] truncate rounded-full bg-mint px-3 py-1 text-sm font-bold text-mint-deep">{user.nickname}</span>
+            <span className="max-w-[7rem] truncate rounded-full bg-mint px-3 py-1 text-sm font-bold text-mint-deep"><span aria-hidden>{avatarEmoji(user.avatar)}</span> {user.nickname}</span>
             <button className="text-sm font-bold text-coral-deep underline" onClick={onLogout}>
               {t("common.logout")}
             </button>

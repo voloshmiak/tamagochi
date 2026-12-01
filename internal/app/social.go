@@ -26,7 +26,7 @@ func (d socialDirectory) ByID(ctx context.Context, id string) (social.Player, er
 	if err != nil {
 		return social.Player{}, err
 	}
-	return social.Player{ID: u.ID, Nickname: u.Nickname}, nil
+	return social.Player{ID: u.ID, Nickname: u.Nickname, Avatar: u.Avatar}, nil
 }
 
 func (d socialDirectory) ByNickname(ctx context.Context, nickname string) (social.Player, error) {
@@ -37,7 +37,7 @@ func (d socialDirectory) ByNickname(ctx context.Context, nickname string) (socia
 	if err != nil {
 		return social.Player{}, err
 	}
-	return social.Player{ID: u.ID, Nickname: u.Nickname}, nil
+	return social.Player{ID: u.ID, Nickname: u.Nickname, Avatar: u.Avatar}, nil
 }
 
 func (d socialDirectory) SearchByNickname(ctx context.Context, prefix string, limit int) ([]social.Player, error) {
@@ -47,7 +47,7 @@ func (d socialDirectory) SearchByNickname(ctx context.Context, prefix string, li
 	}
 	players := make([]social.Player, len(users))
 	for i, u := range users {
-		players[i] = social.Player{ID: u.ID, Nickname: u.Nickname}
+		players[i] = social.Player{ID: u.ID, Nickname: u.Nickname, Avatar: u.Avatar}
 	}
 	return players, nil
 }

@@ -89,6 +89,7 @@ type User struct {
 	PasswordHash  []byte
 	EmailVerified bool
 	CreatedAt     time.Time
+	Avatar        string
 }
 
 type UserIdentity struct {

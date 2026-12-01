@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tamagotchi API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Contract between the PWA and the Go backend (NFR-MNT-01). This file is the single
     source of truth: the Go server interface (`internal/api/oapi`) and the TypeScript
@@ -161,6 +161,37 @@ paths:
       summary: Current user
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateMe
+      tags: [auth]
+      summary: Change nickname and/or avatar (FR-AUTH-05)
+      description: Nickname rules are the same as on sign-up; a nickname taken by another player answers 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMe
+      tags: [auth]
+      summary: Delete the account with all its data (FR-AUTH-05)
+      description: >
+        The player confirms by typing their nickname. The pet, inventory, friends, push subscriptions
+        and settings are deleted too; the session cookies are cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeleteAccountRequest" }
+      responses:
+        "204": { description: Account deleted }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
 
   /pets:
@@ -466,13 +497,31 @@ components:
           items: { $ref: "#/components/schemas/AuthProvider" }
     User:
       type: object
-      required: [id, email, nickname, emailVerified, createdAt]
+      required: [id, email, nickname, avatar, emailVerified, createdAt]
       properties:
         id: { type: string }
         email: { type: string }
         nickname: { type: string }
+        avatar: { $ref: "#/components/schemas/Avatar" }
         emailVerified: { type: boolean }
         createdAt: { type: string, format: date-time }
+    Avatar:
+      type: string
+      description: One of the ready-made avatars (FR-AUTH-05)
+      enum: [cat, fox, bunny, bear, panda, frog, owl, chick]
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 64 }
+        avatar: { $ref: "#/components/schemas/Avatar" }
+    DeleteAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [nickname]
+      properties:
+        nickname: { type: string, description: Your current nickname, as a confirmation, maxLength: 64 }
 
     CreatePetRequest:
       type: object
@@ -615,10 +664,11 @@ components:
 
     Player:
       type: object
-      required: [id, nickname]
+      required: [id, nickname, avatar]
       properties:
         id: { type: string }
         nickname: { type: string }
+        avatar: { $ref: "#/components/schemas/Avatar" }
     PlayerList:
       type: object
       required: [players]
@@ -661,10 +711,11 @@ components:
         stats: { $ref: "#/components/schemas/Stats" }
     Friend:
       type: object
-      required: [ id, nickname ]
+      required: [ id, nickname, avatar ]
       properties:
         id: { type: string }
         nickname: { type: string }
+        avatar: { $ref: "#/components/schemas/Avatar" }
         pet: { $ref: "#/components/schemas/FriendPet" }
     FriendList:
       type: object

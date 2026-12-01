@@ -29,3 +29,8 @@ ORDER BY lower(nickname)
 
 -- name: SetPassword :execrows
 UPDATE users SET password_hash = $2, email_verified = true WHERE id = $1;
+-- name: UpdateUserProfile :execrows
+UPDATE users SET nickname = $2, avatar = $3 WHERE id = $1;
+
+-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = $1;

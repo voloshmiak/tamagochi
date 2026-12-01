@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { avatarEmoji } from "../profile/avatars";
 import { useBlock } from "./useBlock";
 
 type Answer = { userId: string; accept: boolean };
@@ -34,7 +35,7 @@ export function IncomingRequests() {
                 <ul className="flex flex-col gap-2">
                     {list.map((r) => (
                         <li key={r.from.id} className="flex items-center gap-2 rounded-xl bg-blush/60 px-3 py-2 text-sm">
-                            <span className="flex-1 truncate font-bold">{r.from.nickname}</span>
+                            <span className="flex-1 truncate font-bold"><span aria-hidden>{avatarEmoji(r.from.avatar)}</span> {r.from.nickname}</span>
                             <button
                                 type="button"
                                 disabled={answer.isPending}

@@ -39,6 +39,7 @@ type Relation struct {
 type Player struct {
 	ID       string
 	Nickname string
+	Avatar   string
 }
 
 // PetSummary — короткий стан улюбленця друга (FR-SOC-03).

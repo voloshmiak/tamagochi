@@ -89,6 +89,32 @@ func (r PgUserRepository) MarkEmailVerified(ctx context.Context, id string) erro
 	return nil
 }
 
+func (r PgUserRepository) UpdateProfile(ctx context.Context, id, nickname, avatar string) error {
+	n, err := pg.Queries(ctx, r.Pool).UpdateUserProfile(ctx, pgdb.UpdateUserProfileParams{ID: id, Nickname: nickname, Avatar: avatar})
+	// два гравці одночасно взяли один нікнейм: другий упирається в унікальний індекс
+	if pg.UniqueViolation(err) == "users_nickname_key" {
+		return ErrNicknameTaken
+	}
+	if err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	if n == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+func (r PgUserRepository) Delete(ctx context.Context, id string) error {
+	n, err := pg.Queries(ctx, r.Pool).DeleteUser(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	if n == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 func (r PgUserRepository) SetPassword(ctx context.Context, id string, hash []byte) error {
 	n, err := pg.Queries(ctx, r.Pool).SetPassword(ctx, pgdb.SetPasswordParams{ID: id, PasswordHash: hash})
 	if err != nil {
@@ -114,6 +140,7 @@ func userOf(row pgdb.User, err error) (User, error) {
 		PasswordHash:  row.PasswordHash,
 		EmailVerified: row.EmailVerified,
 		CreatedAt:     row.CreatedAt,
+		Avatar:        row.Avatar,
 	}, nil
 }
 

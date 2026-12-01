@@ -96,7 +96,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 		return User{}, err
 	}
 	now := s.clock.Now()
-	u := User{ID: id.New(), Email: in.Email, Nickname: in.Nickname, PasswordHash: hash, CreatedAt: now}
+	u := User{ID: id.New(), Email: in.Email, Nickname: in.Nickname, PasswordHash: hash, CreatedAt: now, Avatar: DefaultAvatar}
 	if err := s.users.Create(ctx, u); err != nil {
 		return User{}, err
 	}

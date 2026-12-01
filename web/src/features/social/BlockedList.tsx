@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { avatarEmoji } from "../profile/avatars";
 
 // Заблоковані гравці з кнопкою «Розблокувати» (FR-SOC-05). Порожній список не показуємо.
 export function BlockedList() {
@@ -24,7 +25,7 @@ export function BlockedList() {
             <ul className="mt-2 flex flex-col gap-2">
                 {list.map((p) => (
                     <li key={p.id} className="flex items-center gap-2">
-                        <span className="flex-1 truncate">{p.nickname}</span>
+                        <span className="flex-1 truncate"><span aria-hidden>{avatarEmoji(p.avatar)}</span> {p.nickname}</span>
                         <button
                             type="button"
                             disabled={unblock.isPending}

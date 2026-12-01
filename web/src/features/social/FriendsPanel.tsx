@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { avatarEmoji } from "../profile/avatars";
 import { Panel } from "../../components/Panel";
 import { BlockedList } from "./BlockedList";
 import { FriendList } from "./FriendList";
@@ -65,7 +66,7 @@ export function FriendsPanel() {
                 <ul className="flex flex-col gap-2">
                     {players.map((p) => (
                         <li key={p.id} className="flex items-center gap-3 rounded-xl bg-canvas px-3 py-2 text-sm">
-                            <span className="flex-1 truncate font-bold">{p.nickname}</span>
+                            <span className="flex-1 truncate font-bold"><span aria-hidden>{avatarEmoji(p.avatar)}</span> {p.nickname}</span>
                             {sent[p.id] ? (
                                 <span className="text-xs font-bold text-mint-deep">✓ {t("friends.sent")}</span>
                             ) : (

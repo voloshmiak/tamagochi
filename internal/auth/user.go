@@ -19,6 +19,8 @@ type User struct {
 	PasswordHash  []byte
 	EmailVerified bool
 	CreatedAt     time.Time
+	// Avatar — id готового аватара з Avatars (FR-AUTH-05)
+	Avatar string
 }
 
 type RegisterInput struct {
@@ -36,15 +38,24 @@ func (in RegisterInput) normalize() (RegisterInput, error) {
 	if err := validatePassword(in.Password); err != nil {
 		return in, err
 	}
-	nickname, ok := text.Clean(in.Nickname)
-	if !ok {
-		return in, fmt.Errorf("%w: nickname contains forbidden characters", apperr.ErrInvalid)
+	nickname, err := cleanNickname(in.Nickname)
+	if err != nil {
+		return in, err
 	}
 	in.Nickname = nickname
-	if n := utf8.RuneCountInString(in.Nickname); n < 3 || n > 20 {
-		return in, fmt.Errorf("%w: nickname must be 3-20 characters", apperr.ErrInvalid)
-	}
 	return in, nil
+}
+
+// cleanNickname прибирає зайві пробіли й перевіряє нікнейм (реєстрація і зміна нікнейма).
+func cleanNickname(s string) (string, error) {
+	nickname, ok := text.Clean(s)
+	if !ok {
+		return "", fmt.Errorf("%w: nickname contains forbidden characters", apperr.ErrInvalid)
+	}
+	if n := utf8.RuneCountInString(nickname); n < 3 || n > 20 {
+		return "", fmt.Errorf("%w: nickname must be 3-20 characters", apperr.ErrInvalid)
+	}
+	return nickname, nil
 }
 
 var (
@@ -65,6 +76,10 @@ type UserRepository interface {
 	// SearchByNickname шукає гравців, чий нікнейм починається з prefix (без урахування регістру)
 	SearchByNickname(ctx context.Context, prefix string, limit int) ([]User, error)
 	MarkEmailVerified(ctx context.Context, id string) error
+	// UpdateProfile змінює нікнейм і аватар; ErrNicknameTaken, якщо нікнейм зайнятий іншим гравцем
+	UpdateProfile(ctx context.Context, id, nickname, avatar string) error
+	// Delete видаляє гравця; дані в інших таблицях видаляє ON DELETE CASCADE
+	Delete(ctx context.Context, id string) error
 	// SetPassword міняє пароль і позначає email підтвердженим: посилання з листа доводить, що пошта гравця
 	SetPassword(ctx context.Context, id string, hash []byte) error
 }
