@@ -67,6 +67,7 @@
     "nobody": "Nobody found",
     "add": "Add",
     "sent": "Request sent"
+    "waitMinutes": "Please wait {{minutes}} more min."
   },
     "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."
