@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tamagotchi API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contract between the PWA and the Go backend (NFR-MNT-01). This file is the single
     source of truth: the Go server interface (`internal/api/oapi`) and the TypeScript
@@ -248,6 +248,38 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
 
+  /players:
+    get:
+      operationId: searchPlayers
+      tags: [social]
+      summary: Find players whose nickname starts with the given text, except yourself (FR-SOC-01)
+      parameters:
+        - name: nickname
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 20 }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlayerList" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /friends/requests:
+    post:
+      operationId: sendFriendRequest
+      tags: [social]
+      summary: Send a friend request by nickname (FR-SOC-01)
+      description: A request to yourself answers 400; a repeated request or a request to a player you already have a relation with answers 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewFriendRequest" }
+      responses:
+        "201": { description: Sent, content: { application/json: { schema: { $ref: "#/components/schemas/FriendRequest" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   parameters:
     Provider:
@@ -447,3 +479,29 @@ components:
         quietHours: { $ref: "#/components/schemas/QuietHours" }
         timezone: { type: string, maxLength: 64, example: Europe/Kyiv, description: IANA time zone of the player }
         lang: { type: string, enum: [uk, en] }
+
+    Player:
+      type: object
+      required: [id, nickname]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+    PlayerList:
+      type: object
+      required: [players]
+      properties:
+        players:
+          type: array
+          items: { $ref: "#/components/schemas/Player" }
+    NewFriendRequest:
+      type: object
+      additionalProperties: false
+      required: [nickname]
+      properties:
+        nickname: { type: string, minLength: 3, maxLength: 20 }
+    FriendRequest:
+      type: object
+      required: [to, createdAt]
+      properties:
+        to: { $ref: "#/components/schemas/Player" }
+        createdAt: { type: string, format: date-time }

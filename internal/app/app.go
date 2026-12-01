@@ -25,6 +25,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/platform/ratelimit"
 	"github.com/voloshmiak/tamagochi/internal/queue"
 	"github.com/voloshmiak/tamagochi/internal/realtime"
+	"github.com/voloshmiak/tamagochi/internal/social"
 	"github.com/voloshmiak/tamagochi/internal/trade"
 )
 
@@ -102,6 +103,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Publisher: petPublisher{broker: st.broker, rules: rules},
 	})
 	notifySvc := newNotifyService(cfg, st, c)
+	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, notifier, c)
 	hub := realtime.NewHub(st.broker)
 	a.addCloser(func() error { hub.Close(); return nil })
 
@@ -119,6 +121,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Handler:       auth.NewHandler(authSvc, oauthOptions(cfg, c)),
 		PetsHandler:   pets.NewHandler(petSvc, c),
 		NotifyHandler: notify.NewHandler(notifySvc),
+		SocialHandler: social.NewHandler(socialSvc),
 	}, RouterOptions{
 		Counter:  st.counter,
 		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
@@ -204,11 +207,13 @@ type Server struct {
 	*auth.Handler
 	*PetsHandler
 	*NotifyHandler
+	*SocialHandler
 }
 
 type (
 	PetsHandler   = pets.Handler
 	NotifyHandler = notify.Handler
+	SocialHandler = social.Handler
 )
 
 var _ oapi.ServerInterface = Server{}

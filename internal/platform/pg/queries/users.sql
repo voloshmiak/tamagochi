@@ -19,4 +19,10 @@ INSERT INTO email_verifications (token_hash, user_id, expires_at) VALUES ($1, $2
 
 -- name: ConsumeEmailVerification :one
 DELETE FROM email_verifications WHERE token_hash = $1
-RETURNING token_hash, user_id, expires_at;
+    RETURNING token_hash, user_id, expires_at;
+
+-- name: SearchUsersByNickname :many
+SELECT * FROM users
+WHERE lower(nickname) LIKE lower(sqlc.arg(prefix)::text) || '%'
+ORDER BY lower(nickname)
+    LIMIT sqlc.arg(max_results);

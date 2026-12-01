@@ -9,10 +9,10 @@ export function errorText(err: unknown): string {
   const minutes = Math.max(1, Math.ceil(err.retryAfter / 60));
 
   switch (err.code) {
-    case "rate_limited":
-      return t("auth.tooMany", { minutes });
     case "offline":
       return t("errors.network");
+    case "rate_limited":
+      return t("auth.tooMany", { minutes });
     case "cooldown":
       return err.retryAfter < 60 ? t("errors.waitSeconds", { s: err.retryAfter }) : t("errors.waitMinutes", { minutes });
     case "unauthorized":
@@ -20,14 +20,20 @@ export function errorText(err: unknown): string {
     case "forbidden":
       return t("errors.forbidden");
     case "not_found":
-      return t("errors.notFound");
+      return msg.includes("player") || msg.includes("user") ? t("errors.playerNotFound") : t("errors.notFound");
     case "conflict":
       if (msg.includes("email already")) return t("errors.emailTaken");
       if (msg.includes("nickname already")) return t("errors.nicknameTaken");
       if (msg.includes("already has a pet")) return t("errors.petExists");
       if (msg.includes("no item")) return t("errors.noItem");
+      if (msg.includes("already sent you")) return t("errors.incomingRequest");
+      if (msg.includes("request already sent")) return t("errors.requestExists");
+      if (msg.includes("already friends")) return t("errors.alreadyFriends");
+      if (msg.includes("friend request")) return t("errors.cannotRequest");
       return t("errors.generic");
     case "invalid":
+      if (msg.includes("yourself")) return t("errors.selfRequest");
+      if (msg.includes("search query") || msg.includes('parameter "nickname"')) return t("errors.searchTooShort");
       if (msg.includes("password")) return t("errors.badPassword");
       if (msg.includes("nickname")) return t("errors.badNickname");
       if (msg.includes("email")) return t("errors.badEmail");

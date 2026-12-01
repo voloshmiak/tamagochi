@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Panel } from "../../components/Panel";
 import { DEMO } from "../home/demo";
+import { FriendsPanel } from "../social/FriendsPanel";
 import { BerryCatch } from "./BerryCatch";
 import { Hide } from "./Hide";
 import { Memo } from "./Memo";
@@ -36,7 +37,8 @@ export function PlayPage() {
           </ul>
         )}
       </section>
-      <aside>
+      <aside className="flex flex-col gap-6">
+        <FriendsPanel />
         <Panel title={`🏆 ${t("play.friends")}`}>
           <ol className="flex flex-col gap-2">
             {DEMO.friends.map((f, i) => (

@@ -1,0 +1,48 @@
+package social
+
+import (
+	"net/http"
+
+	"github.com/voloshmiak/tamagochi/internal/api/oapi"
+	"github.com/voloshmiak/tamagochi/internal/platform/httpx"
+)
+
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+func playerView(p Player) oapi.Player {
+	return oapi.Player{Id: p.ID, Nickname: p.Nickname}
+}
+
+func (h *Handler) SearchPlayers(w http.ResponseWriter, r *http.Request, params oapi.SearchPlayersParams) {
+	players, err := h.svc.Search(r.Context(), httpx.UserID(r.Context()), params.Nickname)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.PlayerList{Players: make([]oapi.Player, len(players))}
+	for i, p := range players {
+		out.Players[i] = playerView(p)
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) SendFriendRequest(w http.ResponseWriter, r *http.Request) {
+	var req oapi.SendFriendRequestJSONRequestBody
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	rel, to, err := h.svc.SendRequest(r.Context(), httpx.UserID(r.Context()), req.Nickname)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, oapi.FriendRequest{
+		To:        playerView(to),
+		CreatedAt: rel.CreatedAt,
+	})
+}

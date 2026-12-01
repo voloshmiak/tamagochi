@@ -14,6 +14,13 @@ type EmailVerification struct {
 	ExpiresAt time.Time
 }
 
+type Friendship struct {
+	FromUser  string
+	ToUser    string
+	Status    string
+	CreatedAt time.Time
+}
+
 type Inventory struct {
 	OwnerID       string
 	DailyRewardAt *time.Time
