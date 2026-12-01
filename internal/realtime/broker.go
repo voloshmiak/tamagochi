@@ -106,6 +106,9 @@ func (b *MemoryBroker) Subscribe(ctx context.Context, topic string) (<-chan []by
 }
 
 func PublishJSON(ctx context.Context, b Broker, topic string, m Message) {
+	if m.Topic == "" {
+		m.Topic = topic
+	}
 	data, err := json.Marshal(m)
 	if err == nil {
 		err = b.Publish(ctx, topic, data)

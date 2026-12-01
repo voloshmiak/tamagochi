@@ -104,7 +104,12 @@
     "blocked": "Blocked",
     "unblock": "Unblock",
     "unblockName": "Unblock {{name}}",
-    "unblockHint": "After unblocking you are not friends: send a new request if you want."
+    "unblockHint": "After unblocking you are not friends: send a new request if you want.",
+    "watch": "Watch the pet",
+    "watchName": "Watch {{name}}'s pet",
+    "live": "live",
+    "close": "Close",
+    "liveHint": "Updates as soon as your friend takes care of the pet."
   },
   "offline": {
     "banner": "You're offline. Showing the last known state — actions will be available once you're back online."

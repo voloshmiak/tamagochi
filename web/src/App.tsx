@@ -34,7 +34,7 @@ export function App() {
   const tab = useUI((s) => s.tab);
   const [resetToken, setResetToken] = useState(takeResetToken);
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
-  useRealtime(!!me.data);
+  useRealtime(me.data?.id);
   const pet = useQuery({ queryKey: ["pet"], queryFn: api.myPet, retry: false, enabled: !!me.data });
   const hasPet = !!pet.data;
   const logout = useMutation({
