@@ -48,6 +48,12 @@ type NotificationPreference struct {
 	Lang          string
 }
 
+type PasswordReset struct {
+	TokenHash string
+	UserID    string
+	ExpiresAt time.Time
+}
+
 type Pet struct {
 	ID          string
 	OwnerID     string

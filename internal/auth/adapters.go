@@ -145,6 +145,19 @@ func (r *MemoryUserRepository) MarkEmailVerified(_ context.Context, id string) e
 	return nil
 }
 
+func (r *MemoryUserRepository) SetPassword(_ context.Context, id string, hash []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[id]
+	if !ok {
+		return ErrUserNotFound
+	}
+	u.PasswordHash = hash
+	u.EmailVerified = true
+	r.users[id] = u
+	return nil
+}
+
 func (r *MemoryUserRepository) find(match func(User) bool) (User, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

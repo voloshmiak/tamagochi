@@ -114,6 +114,23 @@ func (q *Queries) SearchUsersByNickname(ctx context.Context, arg SearchUsersByNi
 	return items, nil
 }
 
+const setPassword = `-- name: SetPassword :execrows
+UPDATE users SET password_hash = $2, email_verified = true WHERE id = $1
+`
+
+type SetPasswordParams struct {
+	ID           string
+	PasswordHash []byte
+}
+
+func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPassword, arg.ID, arg.PasswordHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const userByEmail = `-- name: UserByEmail :one
 SELECT id, email, nickname, password_hash, email_verified, created_at FROM users WHERE email = $1
 `

@@ -26,3 +26,6 @@ SELECT * FROM users
 WHERE lower(nickname) LIKE lower(sqlc.arg(prefix)::text) || '%'
 ORDER BY lower(nickname)
     LIMIT sqlc.arg(max_results);
+
+-- name: SetPassword :execrows
+UPDATE users SET password_hash = $2, email_verified = true WHERE id = $1;

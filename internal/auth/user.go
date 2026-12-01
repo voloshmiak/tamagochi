@@ -33,11 +33,8 @@ func (in RegisterInput) normalize() (RegisterInput, error) {
 		return in, fmt.Errorf("%w: invalid email", apperr.ErrInvalid)
 	}
 	in.Email = strings.ToLower(addr.Address)
-	if utf8.RuneCountInString(in.Password) < 8 {
-		return in, fmt.Errorf("%w: password must be at least 8 characters", apperr.ErrInvalid)
-	}
-	if len(in.Password) > 72 {
-		return in, fmt.Errorf("%w: password must be at most 72 bytes", apperr.ErrInvalid)
+	if err := validatePassword(in.Password); err != nil {
+		return in, err
 	}
 	nickname, ok := text.Clean(in.Nickname)
 	if !ok {
@@ -68,6 +65,8 @@ type UserRepository interface {
 	// SearchByNickname шукає гравців, чий нікнейм починається з prefix (без урахування регістру)
 	SearchByNickname(ctx context.Context, prefix string, limit int) ([]User, error)
 	MarkEmailVerified(ctx context.Context, id string) error
+	// SetPassword міняє пароль і позначає email підтвердженим: посилання з листа доводить, що пошта гравця
+	SetPassword(ctx context.Context, id string, hash []byte) error
 }
 
 type IdentityRepository interface {
@@ -107,4 +106,5 @@ type TokenIssuer interface {
 
 type Mailer interface {
 	SendVerification(ctx context.Context, email, link string) error
+	SendPasswordReset(ctx context.Context, email, link string) error
 }

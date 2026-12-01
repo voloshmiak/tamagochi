@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Tamagotchi API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Contract between the PWA and the Go backend (NFR-MNT-01). This file is the single
     source of truth: the Go server interface (`internal/api/oapi`) and the TypeScript
@@ -64,6 +64,40 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RetryLater" }
+  /auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      security: []
+      summary: Send an email with a password reset link valid for 1 hour (FR-AUTH-04)
+      description: >
+        Always answers 202, whether the email is registered or not, so the endpoint cannot be used
+        to find out who has an account. At most one email per player per minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "202": { description: If the email is registered, a reset link has been sent }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RetryLater" }
+  /auth/password/reset:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      security: []
+      summary: Set a new password with the token from the reset email (FR-AUTH-04)
+      description: The token works once and expires after 1 hour; an invalid or expired token answers 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204": { description: Password changed; log in with the new password }
+        "400": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RetryLater" }
   /auth/providers:
     get:
@@ -358,6 +392,19 @@ components:
       required: [email, password]
       properties:
         email: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 72 }
+    ForgotPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 254 }
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 128 }
         password: { type: string, maxLength: 72 }
     AuthProvider:
       type: string

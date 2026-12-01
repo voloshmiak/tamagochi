@@ -64,6 +64,9 @@ export const api = {
   register: (email: string, password: string, nickname: string) =>
     unwrap(http.POST("/auth/register", { body: { email, password, nickname } })),
   login: (email: string, password: string) => unwrap(http.POST("/auth/login", { body: { email, password } })),
+  forgotPassword: (email: string) => unwrap(http.POST("/auth/password/forgot", { body: { email } })),
+  resetPassword: (token: string, password: string) =>
+    unwrap(http.POST("/auth/password/reset", { body: { token, password } })),
   logout: () => unwrap(http.POST("/auth/logout")),
   me: () => unwrap(http.GET("/me")),
   myPet: () => unwrap(http.GET("/pets/me")),
