@@ -19,6 +19,11 @@ func (LogMailer) SendVerification(ctx context.Context, email, link string) error
 	return nil
 }
 
+func (LogMailer) SendPasswordReset(ctx context.Context, email, link string) error {
+	slog.InfoContext(ctx, "password reset email (SMTP not configured)", "to", email, "link", link)
+	return nil
+}
+
 type SMTPMailer struct {
 	Addr     string
 	From     string
@@ -36,6 +41,18 @@ func (m SMTPMailer) SendVerification(_ context.Context, email, link string) erro
 		"Посилання дійсне 48 годин. Якщо ви не реєструвалися, просто проігноруйте цей лист.",
 	}, "\r\n")
 	return m.send(email, "Підтвердження адреси електронної пошти", body)
+}
+
+func (m SMTPMailer) SendPasswordReset(_ context.Context, email, link string) error {
+	body := strings.Join([]string{
+		"Вітаємо!",
+		"",
+		"Хтось (сподіваємося, ви) попросив скинути пароль до Тамагочі. Щоб задати новий пароль, відкрийте посилання:",
+		link,
+		"",
+		"Посилання дійсне 1 годину і спрацює лише один раз. Якщо ви не просили скинути пароль, просто проігноруйте цей лист: старий пароль залишиться.",
+	}, "\r\n")
+	return m.send(email, "Скидання пароля в Тамагочі", body)
 }
 
 func (m SMTPMailer) send(to, subject, body string) error {

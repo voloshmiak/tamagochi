@@ -31,7 +31,18 @@
     "oauthError": "Could not sign in with the provider. Please try again.",
     "oauthDenied": "Sign-in was cancelled.",
     "oauthNoEmail": "The provider did not share a verified email.",
-    "tooMany": "Too many attempts. Try again in {{minutes}} min."
+    "tooMany": "Too many attempts. Try again in {{minutes}} min.",
+    "forgot": "Forgot password?",
+    "forgotTitle": "Reset password",
+    "forgotHint": "Enter the email you signed up with. We'll send a link to set a new password.",
+    "forgotSend": "Send link",
+    "forgotSent": "If {{email}} is registered, we have sent a link there. It works for 1 hour.",
+    "resetTitle": "New password",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat the password",
+    "passwordsDiffer": "Passwords don't match.",
+    "resetSave": "Save password",
+    "resetDone": "Password changed. Log in with the new password."
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -58,7 +69,8 @@
     "incomingRequest": "This player has already sent you a friend request.",
     "alreadyFriends": "You are already friends.",
     "cannotRequest": "Couldn't send a request to this player.",
-    "requestGone": "This request is no longer active."
+    "requestGone": "This request is no longer active.",
+    "resetInvalid": "The reset link is invalid or has expired. Request a new one."
   },
   "friends": {
     "title": "Friends",

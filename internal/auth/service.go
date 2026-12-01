@@ -20,6 +20,7 @@ const VerificationTTL = 48 * time.Hour
 type Deps struct {
 	Users         UserRepository
 	Verifications VerificationRepository
+	Resets        PasswordResetRepository
 	Identities    IdentityRepository
 	Guard         LoginGuard
 	Tx            tx.Manager
@@ -29,11 +30,14 @@ type Deps struct {
 	Refresh       RefreshStore
 	Clock         clock.Clock
 	VerifyURL     string
+	// ResetURL — адреса сторінки скидання пароля; токен дописується в кінець
+	ResetURL string
 }
 
 type Service struct {
 	users         UserRepository
 	verifications VerificationRepository
+	resets        PasswordResetRepository
 	identities    IdentityRepository
 	guard         LoginGuard
 	tx            tx.Manager
@@ -43,11 +47,15 @@ type Service struct {
 	store         RefreshStore
 	clock         clock.Clock
 	verifyURL     string
+	resetURL      string
 }
 
 func NewService(d Deps) *Service {
 	if d.Identities == nil {
 		d.Identities = NewMemoryIdentityRepository()
+	}
+	if d.Resets == nil {
+		d.Resets = NewMemoryPasswordResetRepository()
 	}
 	if d.Guard == nil {
 		d.Guard = noGuard{}
@@ -58,6 +66,7 @@ func NewService(d Deps) *Service {
 	return &Service{
 		users:         d.Users,
 		verifications: d.Verifications,
+		resets:        d.Resets,
 		identities:    d.Identities,
 		guard:         d.Guard,
 		tx:            d.Tx,
@@ -67,6 +76,7 @@ func NewService(d Deps) *Service {
 		store:         d.Refresh,
 		clock:         d.Clock,
 		verifyURL:     d.VerifyURL,
+		resetURL:      d.ResetURL,
 	}
 }
 

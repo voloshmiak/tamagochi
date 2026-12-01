@@ -33,6 +33,7 @@ export function errorText(err: unknown): string {
       if (msg.includes("friend request")) return t("errors.cannotRequest");
       return t("errors.generic");
     case "invalid":
+      if (msg.includes("reset link")) return t("errors.resetInvalid");
       if (msg.includes("yourself")) return t("errors.selfRequest");
       if (msg.includes("search query") || msg.includes('parameter "nickname"')) return t("errors.searchTooShort");
       if (msg.includes("password")) return t("errors.badPassword");

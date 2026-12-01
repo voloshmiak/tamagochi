@@ -89,6 +89,17 @@ func (r PgUserRepository) MarkEmailVerified(ctx context.Context, id string) erro
 	return nil
 }
 
+func (r PgUserRepository) SetPassword(ctx context.Context, id string, hash []byte) error {
+	n, err := pg.Queries(ctx, r.Pool).SetPassword(ctx, pgdb.SetPasswordParams{ID: id, PasswordHash: hash})
+	if err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	if n == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 func userOf(row pgdb.User, err error) (User, error) {
 	if pg.IsNoRows(err) {
 		return User{}, ErrUserNotFound
@@ -152,6 +163,48 @@ func (r PgIdentityRepository) Link(ctx context.Context, provider, subject, userI
 	err := pg.Queries(ctx, r.Pool).LinkIdentity(ctx, pgdb.LinkIdentityParams{Provider: provider, Subject: subject, UserID: userID, CreatedAt: at})
 	if err != nil {
 		return fmt.Errorf("link identity: %w", err)
+	}
+	return nil
+}
+
+type PgPasswordResetRepository struct {
+	Pool *pgxpool.Pool
+}
+
+func (r PgPasswordResetRepository) Save(ctx context.Context, t ResetToken) error {
+	err := pg.Queries(ctx, r.Pool).CreatePasswordReset(ctx, pgdb.CreatePasswordResetParams{
+		TokenHash: t.TokenHash,
+		UserID:    t.UserID,
+		ExpiresAt: t.ExpiresAt,
+	})
+	if err != nil {
+		return fmt.Errorf("save password reset: %w", err)
+	}
+	return nil
+}
+
+func (r PgPasswordResetRepository) Consume(ctx context.Context, tokenHash string) (ResetToken, error) {
+	row, err := pg.Queries(ctx, r.Pool).ConsumePasswordReset(ctx, tokenHash)
+	if pg.IsNoRows(err) {
+		return ResetToken{}, ErrResetInvalid
+	}
+	if err != nil {
+		return ResetToken{}, fmt.Errorf("consume password reset: %w", err)
+	}
+	return ResetToken{TokenHash: row.TokenHash, UserID: row.UserID, ExpiresAt: row.ExpiresAt}, nil
+}
+
+func (r PgPasswordResetRepository) ExistsExpiringAfter(ctx context.Context, userID string, after time.Time) (bool, error) {
+	ok, err := pg.Queries(ctx, r.Pool).PasswordResetExpiringAfter(ctx, pgdb.PasswordResetExpiringAfterParams{UserID: userID, After: after})
+	if err != nil {
+		return false, fmt.Errorf("check password reset: %w", err)
+	}
+	return ok, nil
+}
+
+func (r PgPasswordResetRepository) DeleteForUser(ctx context.Context, userID string) error {
+	if err := pg.Queries(ctx, r.Pool).DeletePasswordResets(ctx, userID); err != nil {
+		return fmt.Errorf("delete password resets: %w", err)
 	}
 	return nil
 }

@@ -81,6 +81,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 	authSvc := auth.NewService(auth.Deps{
 		Users:         st.users,
 		Verifications: st.verifications,
+		Resets:        st.resets,
 		Identities:    st.identities,
 		Guard:         auth.CounterGuard{Counter: st.counter},
 		Tx:            st.tx,
@@ -90,6 +91,8 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Refresh:       st.refresh,
 		Clock:         c,
 		VerifyURL:     cfg.PublicURL + BasePath + "/auth/verify",
+		// токен у фрагменті (#): він не йде на сервер і в Referer, а фронтенд читає його з location.hash
+		ResetURL: cfg.PublicURL + "/#reset=",
 	})
 	rules := pets.DefaultRules()
 	petSvc := pets.NewService(pets.Deps{

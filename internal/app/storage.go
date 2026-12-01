@@ -23,6 +23,7 @@ import (
 type storage struct {
 	users         auth.UserRepository
 	verifications auth.VerificationRepository
+	resets        auth.PasswordResetRepository
 	identities    auth.IdentityRepository
 	refresh       auth.RefreshStore
 	pets          pets.PetRepository
@@ -48,6 +49,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 		slog.WarnContext(ctx, "DATABASE_URL is not set: data is kept in memory and lost on restart")
 		st.users = auth.NewMemoryUserRepository()
 		st.verifications = auth.NewMemoryVerificationRepository()
+		st.resets = auth.NewMemoryPasswordResetRepository()
 		st.identities = auth.NewMemoryIdentityRepository()
 		st.pets = pets.NewMemoryPetRepository()
 		st.inventory = pets.NewMemoryInventoryRepository()
@@ -105,6 +107,7 @@ func postgresStorage(pool *pgxpool.Pool) storage {
 	return storage{
 		users:         auth.PgUserRepository{Pool: pool},
 		verifications: auth.PgVerificationRepository{Pool: pool},
+		resets:        auth.PgPasswordResetRepository{Pool: pool},
 		identities:    auth.PgIdentityRepository{Pool: pool},
 		pets:          pets.PgPetRepository{Pool: pool},
 		inventory:     pets.PgInventoryRepository{Pool: pool},

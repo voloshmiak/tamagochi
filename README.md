@@ -71,8 +71,8 @@ tamagochi/
 | Модуль | Тип | Відповідальність | Стан |
 |---|---|---|---|
 | auth | `User` | дані облікового запису | ✅ |
-| auth | `Service` | `Register`, `Login`, `Refresh` | ✅ |
-| auth | `UserRepository`, `VerificationRepository`, `RefreshStore`, `PasswordHasher`, `TokenIssuer`, `Mailer` | порти | ✅ + PostgreSQL, Redis, bcrypt, JWT, SMTP та in-memory адаптери |
+| auth | `Service` | `Register`, `Login`, `Refresh`, `RequestPasswordReset`, `ResetPassword` | ✅ |
+| auth | `UserRepository`, `VerificationRepository`, `PasswordResetRepository`, `RefreshStore`, `PasswordHasher`, `TokenIssuer`, `Mailer` | порти | ✅ + PostgreSQL, Redis, bcrypt, JWT, SMTP та in-memory адаптери |
 | pets | `Pet` | `Recompute` (ліниве обчислення), `Apply`, `CooldownLeft` | ✅ |
 | pets | `ActionRule` / `StatRule` | правила дій (кулдаун, ефект, предмет, очки) | ✅ |
 | pets | `Inventory`, `Item`, `Catalog` | інвентар, каталог предметів, щоденна нагорода | ✅ |
@@ -107,7 +107,7 @@ tamagochi/
 Браузер (PWA)  ──HTTPS──▶  Caddy  ──/api/*, /healthz──▶  Go API  ──▶  PostgreSQL  (користувачі, улюбленці, інвентар)
      ▲                       │                              │
      └── статика web/dist ◀──┘        (2 репліки)           ├──▶  Redis       (сесії, rate limit, pub/sub, черга)
-                                                            ├──▶  SMTP        (листи підтвердження; локально Mailpit)
+                                                            ├──▶  SMTP        (листи підтвердження і скидання пароля; локально Mailpit)
                                                             └──▶  Google / GitHub (OAuth)
                          Redis (asynq) ──▶ pet-engine ──▶ PostgreSQL; ──▶ Web Push (FCM, Mozilla, Apple)
 ```
@@ -122,7 +122,7 @@ tamagochi/
 | API → pet-engine | API ставить задачі в asynq (Redis): перевірку показника на момент перетину 20 і push про друзів/обміни лише після COMMIT транзакції. Воркер повторює задачу до 5 спроб із затримкою 10 с × 2ⁿ, далі вона потрапляє в архів (чергу невдалих). Метрики — `GET :9090/metrics` | [internal/engine](internal/engine), [internal/queue](internal/queue), [internal/platform/tx/tx.go](internal/platform/tx/tx.go) |
 | pet-engine ↔ Web Push | Повідомлення шифруються й підписуються VAPID; відповідь 404/410 видаляє підписку | [internal/notify/webpush.go](internal/notify/webpush.go), [web/public/sw.js](web/public/sw.js) |
 | API ↔ Google/GitHub | Authorization Code + PKCE; `state` і verifier лежать у підписаному HMAC cookie, тож будь-яка репліка завершує вхід | [internal/auth/oauth.go](internal/auth/oauth.go), [internal/auth/oauth_handler.go](internal/auth/oauth_handler.go) |
-| API ↔ SMTP | Після реєстрації надсилається лист із посиланням `PUBLIC_URL/api/v1/auth/verify?token=…`; без `SMTP_ADDR` посилання пишеться в лог | [internal/auth/mail.go](internal/auth/mail.go) |
+| API ↔ SMTP | Після реєстрації надсилається лист із посиланням `PUBLIC_URL/api/v1/auth/verify?token=…`, на запит скидання пароля — лист із посиланням `PUBLIC_URL/#reset=…`; без `SMTP_ADDR` посилання пишеться в лог | [internal/auth/mail.go](internal/auth/mail.go) |
 
 Адаптери обирає лише composition root ([internal/app](internal/app/app.go)): з `DATABASE_URL` використовується PostgreSQL, з `REDIS_URL` — Redis, без них дані зберігаються в пам'яті процесу. Код модулів від цього вибору не залежить.
 
@@ -134,6 +134,7 @@ tamagochi/
 erDiagram
     users ||--o| pets : "має одного"
     users ||--o{ email_verifications : "підтверджує"
+    users ||--o{ password_resets : "скидає пароль"
     users ||--o| inventories : "має"
     pets ||--|{ pet_traits : "характер"
     inventories ||--o{ inventory_items : "містить"
@@ -144,6 +145,7 @@ erDiagram
 
     users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at }
     email_verifications { text token_hash PK; text user_id FK; timestamptz expires_at }
+    password_resets { text token_hash PK; text user_id FK; timestamptz expires_at }
     pets { text id PK; text owner_id FK,UK; text name; text appearance; float satiety; float mood; float energy; float cleanliness; timestamptz born_at; timestamptz updated_at; jsonb last_actions }
     pet_traits { text pet_id PK,FK; text trait PK; float weight }
     items { text id PK; text name; text kind }
@@ -199,6 +201,7 @@ B=https://localhost:8443/api/v1
 alias curl='curl -H Origin:https://localhost:8443'
 curl -k -X POST $B/auth/register -H 'Content-Type: application/json' -d '{"email":"a@b.co","password":"secret123","nickname":"misha"}'
 # лист із посиланням підтвердження — на http://localhost:8025
+curl -k -X POST $B/auth/password/forgot -H 'Content-Type: application/json' -d '{"email":"a@b.co"}'   # 202; лист зі скиданням — у Mailpit
 curl -k -c jar -X POST $B/auth/login -H 'Content-Type: application/json' -d '{"email":"a@b.co","password":"secret123"}'
 curl -k -b jar -X POST $B/pets -H 'Content-Type: application/json' -d '{"name":"Bublyk","appearance":"cat"}'
 curl -k -b jar -X POST $B/pets/me/actions -H 'Content-Type: application/json' -d '{"action":"feed"}'
@@ -308,6 +311,35 @@ go run ./cmd/api                    # міграції застосуються 
 | NFR-SC-02 Stateless API (SCRUM-65) | Сесії, rate limit, pub/sub, OAuth-state і черга — у Redis/cookie; поза `dev` API не стартує без `DATABASE_URL` і `REDIS_URL`; Compose запускає 2 репліки, Caddy розподіляє запити (`dynamic a`, round robin) | Зупиніть одну репліку (`docker stop tamagochi-api-1`): `GET /me` і `/auth/refresh` працюють далі |
 | NFR-REL-04 Повтори до 5 разів (SCRUM-68) | 5 спроб із затримкою 10 с, 20 с, 40 с, 80 с; після п'ятої невдачі задача в архіві asynq (`asynq:{…}:archived`), метрика `outcome="dead"` | Підписка з недоступним endpoint: у лозі pet-engine `attempt=1…4`, потім `task moved to dead queue` |
 
+## Вимоги спринту 3
+
+| Вимога | Як виконано | Як перевірити |
+|---|---|---|
+| FR-AUTH-04 Скидання пароля за посиланням з листа | Див. розділ нижче | `go test ./internal/auth -run Reset`; сценарій через Mailpit |
+| NFR-USA-04 Контрастність WCAG 2.1 AA, `prefers-reduced-motion` | Див. розділ «Доступність» | `npm run contrast` (у CI); емуляція в DevTools |
+| NFR-REL-02 Щоденний бекап PostgreSQL | Див. розділ «Бекапи БД» у «Деплої» | `docker compose ps backup`; `restore.sh` |
+
+### Скидання пароля (FR-AUTH-04)
+
+Сценарій: «Забули пароль?» на формі входу → email → лист із посиланням `PUBLIC_URL/#reset=<токен>` → форма «Новий пароль» (з повтором) → вхід з новим паролем.
+
+| | |
+|---|---|
+| API | `POST /auth/password/forgot {email}` → завжди 202; `POST /auth/password/reset {token, password}` → 204 або 400 |
+| Термін дії | 1 година (`PasswordResetTTL`); прострочене посилання дає 400 «reset link is invalid or expired» |
+| Одноразовість | токен видаляється під час використання (`DELETE … RETURNING`); після зміни пароля анулюються й усі інші посилання гравця |
+| Зберігання | токен — 128 біт із `crypto/rand`; у таблиці `password_resets` лише його SHA-256, тож витік БД не дає скинути пароль |
+| Без перебору акаунтів | відповідь і повідомлення однакові для зареєстрованого й невідомого email |
+| Без спаму | не частіше одного листа на хвилину для гравця (`PasswordResetCooldown`) плюс загальний rate limit 60/хв |
+| Токен не в логах | токен у фрагменті `#`: браузер не надсилає його на сервер і в `Referer`; фронтенд одразу прибирає його з адресного рядка |
+| Побічні ефекти | закороткий пароль відхиляється до використання токена (посилання не «згорає»); успішне скидання підтверджує email і знімає блокування після 5 невдалих входів |
+
+Код: [internal/auth/password_reset.go](internal/auth/password_reset.go), міграція [00006_password_resets.sql](internal/platform/pg/migrations/00006_password_resets.sql), форми в [web/src/features/auth/AuthForm.tsx](web/src/features/auth/AuthForm.tsx).
+
+Перевірка локально: `docker compose up --build` → https://localhost:8443 → «Забули пароль?» → лист у Mailpit (http://localhost:8025) → посилання → новий пароль → вхід. Повторне відкриття того самого посилання показує «Посилання для скидання недійсне або застаріло». Тести: `go test ./internal/auth -run Reset` (одноразовість, межа 1 години, короткий пароль, невідомий email, обмеження частоти листів).
+
+Обмеження: уже відкриті сесії на інших пристроях після скидання не завершуються (access-токен живе до 15 хв, refresh — до виходу); примусовий вихід з усіх пристроїв — окрема задача.
+
 ## Доступність (NFR-USA-04)
 
 **Контрастність WCAG 2.1 AA.** Кольори тексту в `@theme` ([web/src/styles.css](web/src/styles.css)) підібрані так, щоб давати ≥ 4.5:1 на всіх фонах, де вони трапляються; межі полів і перемикачів — ≥ 3:1 (критерій 1.4.11). Аудит — скрипт [web/scripts/check-contrast.mjs](web/scripts/check-contrast.mjs): бере кольори прямо з `styles.css`, перевіряє 26 пар «текст/елемент на фоні» з компонентів і падає, якщо хоч одна нижча за поріг. Запускається в CI (`npm run contrast`).
@@ -388,7 +420,37 @@ sudo bash -c 'cd /opt/tamagochi && docker compose logs -f api'     # логи
 sudo bash -c "cd /opt/tamagochi && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .env && docker compose up -d --wait"
 ```
 
-Без SMTP посилання підтвердження email пишеться в лог `api`: `sudo bash -c 'cd /opt/tamagochi && docker compose logs api' | grep -i verification`.
+Без SMTP посилання підтвердження email і скидання пароля пишуться в лог `api`: `sudo bash -c 'cd /opt/tamagochi && docker compose logs api' | grep -iE 'verification|password reset'`.
+
+### Бекапи БД (NFR-REL-02)
+
+| Параметр | Значення |
+|---|---|
+| Розклад | щодня о `BACKUP_AT` за UTC (типово 02:30 UTC = 04:30 за Києвом узимку) + одразу після старту, якщо свіжого бекапу немає |
+| RPO 24 год | один повний дамп на добу; healthcheck сервісу `backup` червоний, якщо найновішому бекапу понад 25 год, і тоді деплой зупиняється на `--wait` |
+| Зберігання 7 днів | 7 найновіших щоденних копій у `/opt/tamagochi/backups` (`BACKUP_KEEP`). Рахуються файли, а не дні: якщо бекапи кілька днів падали, старі копії не видаляються |
+| Перевірка | кожен дамп одразу відновлюється в тимчасову базу і рахуються `users`/`pets`; у теку потрапляє лише перевірений файл |
+| RTO 4 год | відновлення скриптом займає хвилини; основний час — рішення, з якої копії відновлюватись |
+
+Сервіс `backup` у [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) запускає [deploy/backup.sh](deploy/backup.sh) в образі `postgres:17-alpine` (та сама версія `pg_dump`, що й у бази). Дамп у форматі `pg_dump --format=custom`. Файли доступні лише root (у них email і хеші паролів).
+
+```bash
+sudo bash -c 'cd /opt/tamagochi && docker compose ps backup'            # healthy = є свіжий перевірений бекап
+sudo bash -c 'cd /opt/tamagochi && docker compose logs backup'          # журнал: start / restore check ok / done / removed
+sudo ls -lh /opt/tamagochi/backups                                      # самі файли
+sudo bash -c 'cd /opt/tamagochi && docker compose exec backup sh /usr/local/bin/backup.sh now'   # разовий бекап
+```
+
+**Відновлення** — [deploy/restore.sh](deploy/restore.sh): спершу робить бекап поточного стану (`pre-restore-…`), зупиняє `api` і `pet-engine`, перестворює базу з дампу, піднімає все й чекає healthcheck-ів.
+
+```bash
+sudo bash /opt/tamagochi/restore.sh                                     # список бекапів
+sudo bash /opt/tamagochi/restore.sh backups/daily-2026-12-02T023000Z.dump
+```
+
+Перевірка відновлення (вручну, раз на спринт): зареєструвати тестового гравця → `backup.sh now` → видалити гравця в БД → `restore.sh` з цього файлу → гравець знову входить. Скрипт друкує, скільки секунд зайняло відновлення.
+
+Обмеження: копії лежать на диску тієї ж VM (керований диск Azure сам зберігається в трьох копіях, але видалення VM знищить і бекапи). Позамашинну копію (Azure Blob Storage) можна додати в наступних спринтах.
 
 ### Бекапи БД (NFR-REL-02)
 
