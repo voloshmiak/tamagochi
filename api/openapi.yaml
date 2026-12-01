@@ -443,6 +443,18 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Leaderboard" } } } }
         "401": { $ref: "#/components/responses/Error" }
+  /leaderboard/friends:
+    get:
+      operationId: getFriendsLeaderboard
+      tags: [leaderboard]
+      summary: You and your friends ranked by care points (FR-LB-02)
+      description: >
+        Only accepted friendships count; pending requests and blocked players are not shown.
+        Players without points are listed with score 0. Equal scores are ordered by nickname.
+        Ranks are positions within this list, not global places.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FriendsLeaderboard" } } } }
+        "401": { $ref: "#/components/responses/Error" }
 
 components:
   parameters:
@@ -751,5 +763,13 @@ components:
         top:
           type: array
           maxItems: 100
+          items: { $ref: "#/components/schemas/LeaderboardEntry" }
+        me: { $ref: "#/components/schemas/LeaderboardEntry" }
+    FriendsLeaderboard:
+      type: object
+      required: [entries, me]
+      properties:
+        entries:
+          type: array
           items: { $ref: "#/components/schemas/LeaderboardEntry" }
         me: { $ref: "#/components/schemas/LeaderboardEntry" }

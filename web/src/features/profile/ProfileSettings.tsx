@@ -29,6 +29,7 @@ function useSaveProfile() {
       qc.setQueryData(["me"], user);
       // друзі бачать новий нікнейм і аватар; свій список теж перечитуємо
       void qc.invalidateQueries({ queryKey: ["friends"] });
+      void qc.invalidateQueries({ queryKey: ["leaderboard"] });
     },
   });
 }

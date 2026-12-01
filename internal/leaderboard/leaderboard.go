@@ -1,8 +1,11 @@
 package leaderboard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 const TopN = 100
@@ -35,19 +38,25 @@ type Store interface {
 	Top(ctx context.Context, n int) ([]Score, error)
 	Position(ctx context.Context, userID string) (Score, bool, error)
 	Remove(ctx context.Context, userIDs ...string) error
+	Scores(ctx context.Context, userIDs []string) (map[string]int, error)
 }
 
 type PlayerDirectory interface {
 	Players(ctx context.Context, ids []string) (map[string]Player, error)
 }
 
+type FriendLister interface {
+	FriendIDs(ctx context.Context, user string) ([]string, error)
+}
+
 type Service struct {
 	store   Store
 	players PlayerDirectory
+	friends FriendLister
 }
 
-func NewService(store Store, players PlayerDirectory) *Service {
-	return &Service{store: store, players: players}
+func NewService(store Store, players PlayerDirectory, friends FriendLister) *Service {
+	return &Service{store: store, players: players, friends: friends}
 }
 
 func (s *Service) AddPoints(ctx context.Context, userID string, points int) error {
@@ -78,6 +87,46 @@ func (s *Service) Global(ctx context.Context, user string) (Board, error) {
 		return Board{}, err
 	}
 	board.Me = me
+	return board, nil
+}
+
+func (s *Service) Friends(ctx context.Context, user string) (Board, error) {
+	ids, err := s.friends.FriendIDs(ctx, user)
+	if err != nil {
+		return Board{}, fmt.Errorf("friend ids: %w", err)
+	}
+	ids = append(ids, user)
+	scores, err := s.store.Scores(ctx, ids)
+	if err != nil {
+		return Board{}, fmt.Errorf("friend scores: %w", err)
+	}
+	players, err := s.players.Players(ctx, ids)
+	if err != nil {
+		return Board{}, fmt.Errorf("load players: %w", err)
+	}
+	entries := make([]Entry, 0, len(ids))
+	for _, id := range ids {
+		if p, ok := players[id]; ok {
+			entries = append(entries, Entry{Player: p, Points: scores[id]})
+		}
+	}
+	slices.SortFunc(entries, func(a, b Entry) int {
+		if c := cmp.Compare(b.Points, a.Points); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(strings.ToLower(a.Player.Nickname), strings.ToLower(b.Player.Nickname)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Player.ID, b.Player.ID)
+	})
+	board := Board{Top: entries}
+	for i := range entries {
+		entries[i].Rank = i + 1
+		if entries[i].Player.ID == user {
+			me := entries[i]
+			board.Me = &me
+		}
+	}
 	return board, nil
 }
 

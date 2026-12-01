@@ -22,6 +22,22 @@ func (h *Handler) GetGlobalLeaderboard(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, boardView(board))
 }
 
+func (h *Handler) GetFriendsLeaderboard(w http.ResponseWriter, r *http.Request) {
+	board, err := h.svc.Friends(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.FriendsLeaderboard{Entries: make([]oapi.LeaderboardEntry, len(board.Top))}
+	for i, e := range board.Top {
+		out.Entries[i] = entryView(e)
+	}
+	if board.Me != nil {
+		out.Me = entryView(*board.Me)
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
 func boardView(b Board) oapi.Leaderboard {
 	out := oapi.Leaderboard{Top: make([]oapi.LeaderboardEntry, len(b.Top))}
 	for i, e := range b.Top {

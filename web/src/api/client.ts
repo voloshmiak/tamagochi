@@ -101,6 +101,7 @@ export const api = {
   blockPlayer: (userId: string) => unwrap(http.PUT("/players/{userId}/block", { params: { path: { userId } } })),
   unblockPlayer: (userId: string) => unwrap(http.DELETE("/players/{userId}/block", { params: { path: { userId } } })),
   globalLeaderboard: () => unwrap(http.GET("/leaderboard/global")),
+  friendsLeaderboard: () => unwrap(http.GET("/leaderboard/friends")),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;

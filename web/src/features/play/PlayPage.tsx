@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Panel } from "../../components/Panel";
-import { DEMO } from "../home/demo";
 import { FriendsPanel } from "../social/FriendsPanel";
+import { FriendsLeaderboard } from "../leaderboard/FriendsLeaderboard";
 import { GlobalLeaderboard } from "../leaderboard/GlobalLeaderboard";
 import { BerryCatch } from "./BerryCatch";
 import { Hide } from "./Hide";
@@ -40,18 +39,7 @@ export function PlayPage() {
       </section>
       <aside className="flex flex-col gap-6">
         <FriendsPanel />
-        <Panel title={`🏆 ${t("play.friends")}`}>
-          <ol className="flex flex-col gap-2">
-            {DEMO.friends.map((f, i) => (
-              <li key={f.nick} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === 0 ? "bg-coral/70" : "bg-canvas"}`}>
-                <span className="w-5 font-extrabold">{i + 1}</span>
-                <span className="flex-1 font-bold">{f.nick}<span className="block text-xs font-normal text-muted">{f.pet}</span></span>
-                <span className="font-extrabold">{f.score}</span>
-              </li>
-            ))}
-          </ol>
-          <button className="chunky justify-center bg-mint [--edge:#23804a]">{t("play.visit")}</button>
-        </Panel>
+        <FriendsLeaderboard />
         <GlobalLeaderboard />
       </aside>
     </div>

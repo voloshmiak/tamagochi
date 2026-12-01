@@ -67,6 +67,21 @@ func (s RedisStore) Remove(ctx context.Context, userIDs ...string) error {
 	return s.Client.ZRem(ctx, GlobalKey, members...).Err()
 }
 
+func (s RedisStore) Scores(ctx context.Context, userIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	vals, err := s.Client.ZMScore(ctx, GlobalKey, userIDs...).Result()
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range userIDs {
+		out[id] = points(vals[i])
+	}
+	return out, nil
+}
+
 func points(v float64) int { return int(math.Round(v)) }
 
 type MemoryStore struct {
@@ -118,6 +133,16 @@ func (s *MemoryStore) Remove(_ context.Context, userIDs ...string) error {
 		delete(s.scores, id)
 	}
 	return nil
+}
+
+func (s *MemoryStore) Scores(_ context.Context, userIDs []string) (map[string]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]int, len(userIDs))
+	for _, id := range userIDs {
+		out[id] = s.scores[id]
+	}
+	return out, nil
 }
 
 func (s *MemoryStore) ranked() []Score {
