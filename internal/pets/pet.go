@@ -122,6 +122,7 @@ func (p *Pet) BrainInput() brain.Input {
 		Energy:      p.Stats.Energy,
 		Cleanliness: p.Stats.Cleanliness,
 		Traits:      p.Traits,
+		Seed:        seedOf(p.ID),
 	}
 }
 

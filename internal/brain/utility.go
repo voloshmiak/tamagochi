@@ -41,16 +41,26 @@ func NewUtilityBrain(seed uint64, cs ...Consideration) *UtilityBrain {
 	return &UtilityBrain{Seed: seed, Jitter: 0.05, IdleThreshold: 0.25, considerations: cs}
 }
 
-func (b *UtilityBrain) Decide(in Input) Behavior {
+type Decision struct {
+	Behavior Behavior
+	Scores   map[Behavior]float64
+}
+
+func (b *UtilityBrain) Decide(in Input) Behavior { return b.Evaluate(in).Behavior }
+
+func (b *UtilityBrain) Evaluate(in Input) Decision {
+	in = quantize(in)
 	rng := b.rngFor(in)
-	best, bestScore := BehaviorIdle, b.IdleThreshold
+	d := Decision{Behavior: BehaviorIdle, Scores: map[Behavior]float64{BehaviorIdle: b.IdleThreshold}}
+	bestScore := b.IdleThreshold
 	for _, c := range b.considerations {
 		score := c.Score(in) + rng.Float64()*b.Jitter
+		d.Scores[c.Behavior()] = score
 		if score > bestScore {
-			best, bestScore = c.Behavior(), score
+			d.Behavior, bestScore = c.Behavior(), score
 		}
 	}
-	return best
+	return d
 }
 
 func (b *UtilityBrain) ReactionFor(in Input, ev Event) Reaction {
@@ -75,6 +85,8 @@ func (b *UtilityBrain) rngFor(in Input) *rand.Rand {
 		binary.LittleEndian.PutUint64(buf[:], math.Float64bits(f))
 		_, _ = h.Write(buf[:])
 	}
+	binary.LittleEndian.PutUint64(buf[:], in.Seed)
+	_, _ = h.Write(buf[:])
 	write(in.Satiety)
 	write(in.Mood)
 	write(in.Energy)
@@ -84,4 +96,17 @@ func (b *UtilityBrain) rngFor(in Input) *rand.Rand {
 		write(in.Traits[tr])
 	}
 	return rand.New(rand.NewPCG(b.Seed, h.Sum64()))
+}
+
+func quantize(in Input) Input {
+	out := in
+	out.Satiety = math.Round(in.Satiety)
+	out.Mood = math.Round(in.Mood)
+	out.Energy = math.Round(in.Energy)
+	out.Cleanliness = math.Round(in.Cleanliness)
+	out.Traits = make(Traits, len(in.Traits))
+	for tr, w := range in.Traits {
+		out.Traits[tr] = math.Round(w*1000) / 1000
+	}
+	return out
 }

@@ -18,6 +18,7 @@ type Input struct {
 	Energy      float64
 	Cleanliness float64
 	Traits      Traits
+	Seed        uint64
 }
 
 type Consideration interface {
