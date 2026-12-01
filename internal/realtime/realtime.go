@@ -11,7 +11,10 @@ func PetTopic(ownerID string) string { return "pet:" + ownerID }
 
 type Message struct {
 	Type string `json:"type"`
-	Data any    `json:"data"`
+	// Topic — канал, з якого прийшла подія (pet:<ownerId>): клієнт, підписаний і на свого
+	// улюбленця, і на улюбленців друзів, так розрізняє, чий це стан (FR-SOC-04)
+	Topic string `json:"topic,omitempty"`
+	Data  any    `json:"data"`
 }
 
 const (
@@ -19,6 +22,8 @@ const (
 	TypeReplica    = "pet.replica"
 )
 
+// AccessChecker вирішує, чи може viewer дивитися на улюбленця owner.
+// У застосунку це «сам власник або друг» (app.friendsAccess, FR-SOC-04).
 type AccessChecker interface {
 	CanView(ctx context.Context, viewer, owner string) (bool, error)
 }

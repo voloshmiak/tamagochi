@@ -16,7 +16,7 @@
 | Фронтенд | React 18, Vite, TypeScript, Tailwind, TanStack Query, Zustand, i18next, openapi-fetch + openapi-typescript |
 | Інфраструктура | Docker Compose, Caddy 2 (HTTPS, HSTS), Mailpit (локальна пошта), GitHub Actions (CI і CD), GHCR, Azure (Azure for Students) |
 | Спостережуваність | Prometheus, Alertmanager, Grafana, структуровані JSON-логи (`log/slog`) |
-| Заплановано | WebSocket |
+| Реальний час | WebSocket (coder/websocket) + Redis pub/sub |
 
 ## Архітектура
 
@@ -92,7 +92,7 @@ tamagochi/
 | auth | `OAuthProvider`, `IdentityRepository`, `LoginGuard` | вхід через Google/GitHub, 5 невдалих входів за 15 хв | ✅ |
 | engine | `Engine`, `Notifier` | задачі `system:ping`, `pet:low-stat-check`, `notify:send`; постановка в чергу після COMMIT | ✅ |
 | replica | `Service`, `Provider` (LLMProvider), `Cache`, `Quota`, `Templates` | репліки через LLM | заглушки |
-| realtime | `Broker`, `RedisBroker`, `MemoryBroker` | події в реальному часі | ✅ брокер; WebSocket — далі |
+| realtime | `Broker`, `RedisBroker`, `MemoryBroker`, `Hub`, `Handler`, `AccessChecker` | WebSocket `/api/v1/ws`: канали `pet:{ownerId}`, доступ — власник або друг, події між репліками через Redis | ✅ |
 | queue | `Task`, `AsynqEnqueuer`, `Worker`, `Memory`, `Metrics` | фонові задачі | ✅ |
 
 ### Принципи SOLID у коді
@@ -324,6 +324,7 @@ go run ./cmd/api                    # міграції застосуються 
 |---|---|---|
 | FR-AUTH-04 Скидання пароля за посиланням з листа | Див. розділ нижче | `go test ./internal/auth -run Reset`; сценарій через Mailpit |
 | FR-SOC-05 Приватність улюбленця й блокування гравців | Див. розділ нижче | `go test ./internal/social`; недруг отримує 403 на `GET /players/{id}/pet` |
+| FR-SOC-04 Перегляд улюбленця друга в реальному часі (WebSocket) | Див. розділ нижче | `go test ./internal/realtime` (≤ 1 с, недруг — відмова, відписка після розриву дружби); 👁 біля друга |
 | FR-AUTH-05 Зміна нікнейма й аватара, видалення облікового запису | Див. розділ нижче | `go test ./internal/auth -run 'Profile\|Nickname\|Avatar\|Delete'`; «Профіль» у щоденнику |
 | NFR-REL-01 Доступність ≥ 99,5 % на місяць | Див. розділ «Моніторинг доступності» в «Деплої» | Actions → Uptime; issue з міткою `incident`; щомісячний звіт |
 | NFR-MNT-05 Prometheus + Grafana + структуровані логи; алерт при 5xx > 5 % за 5 хв | Див. розділ «Моніторинг і логи» | дашборди в Grafana; сценарій перевірки алерту нижче |
@@ -368,6 +369,23 @@ go run ./cmd/api                    # міграції застосуються 
 В інтерфейсі: кнопка 🚫 біля друга і біля вхідного запиту (з підтвердженням), розділ «Заблоковані» в панелі друзів з кнопкою «Розблокувати».
 
 Код: [internal/social/social.go](internal/social/social.go) (`PlayerPet`, `Block`, `Unblock`, `Blocked`), запити в [friendships.sql](internal/platform/pg/queries/friendships.sql), тести в [internal/social/privacy_test.go](internal/social/privacy_test.go).
+
+### Улюбленець друга в реальному часі (FR-SOC-04)
+
+```
+olesya: «Погодувати» ──POST──▶ API (репліка 1) ──publish pet:olesya──▶ Redis ──▶ API (репліка 2) ──WebSocket──▶ misha
+```
+
+| | |
+|---|---|
+| Підписка | клієнт надсилає в `/api/v1/ws` команду `{"type":"subscribe","topic":"pet:<id друга>"}`; власного улюбленця з'єднання слухає одразу. Відписка — `{"type":"unsubscribe",…}` |
+| Хаб перевіряє дружбу | `AccessChecker` у застосунку — `friendsAccess` ([internal/app/realtime.go](internal/app/realtime.go)): канал відкритий лише власнику й прийнятим друзям; недруг, запит без відповіді чи блокування дають `{"type":"error","data":{"message":"forbidden"}}`. Поки з'єднання відкрите, доступ до чужих каналів перевіряється знову кожні 30 с: після блокування чи розриву дружби підписка знімається. Не більше 100 чужих каналів на з'єднання |
+| Затримка ≤ 1 с | після дії API публікує `pet.updated` у Redis, кожна репліка API розсилає подію своїм клієнтам цього каналу. У повідомленні є `topic`, тож клієнт відрізняє свого улюбленця від улюбленця друга. Виміряно: тест `TestFriendSeesPetUpdateWithinOneSecond` — < 1 мс; дві репліки API на справжньому Redis — 3–5 мс від натискання «Погодувати» до повідомлення в друга |
+| Інтерфейс | «Ігрова кімната» → кнопка 👁 біля друга відкриває вікно з його улюбленцем (фігурка, стадія, показники, позначка «наживо»), яке оновлюється без перезавантаження й підсвічується при кожній зміні. Показники друзів у списку теж оновлюються наживо, поки список на екрані. Після перепідключення клієнт сам відновлює всі підписки ([web/src/features/realtime](web/src/features/realtime)) |
+
+Початковий стан у вікні береться з `GET /players/{userId}/pet` (FR-SOC-05: 403 для недругів), далі — лише події WebSocket.
+
+Перевірка вручну: два браузери (або звичайне й приватне вікно) з двома друзями → у першого «Ігрова кімната» → 👁 біля друга → другий натискає «Погодувати» → показник ситості в першому вікні змінюється одразу, без оновлення сторінки.
 
 ### Профіль і видалення облікового запису (FR-AUTH-05)
 

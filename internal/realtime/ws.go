@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -20,10 +21,15 @@ const (
 	pingInterval = 30 * time.Second
 	writeTimeout = 10 * time.Second
 	readLimit    = 1024
+
+	// DefaultRecheck — як часто перевіряти, чи гравець ще має право на чужі канали.
+	// Дружбу можуть розірвати або гравця заблокувати, поки з'єднання відкрите.
+	DefaultRecheck = 30 * time.Second
+	// maxForeignTopics — скільки чужих улюбленців можна слухати одночасно (захист від зловживань)
+	maxForeignTopics = 100
 )
 
-// OwnerOnly дозволяє дивитися лише на власного улюбленця.
-// Коли з'явиться модуль social, його замінить перевірка дружби.
+// OwnerOnly дозволяє дивитися лише на власного улюбленця (тести й запуск без модуля social).
 type OwnerOnly struct{}
 
 func (OwnerOnly) CanView(_ context.Context, viewer, owner string) (bool, error) {
@@ -40,10 +46,44 @@ type Handler struct {
 	hub     *Hub
 	access  AccessChecker
 	origins []string
+	// Recheck — період повторної перевірки доступу до чужих каналів; 0 — DefaultRecheck
+	Recheck time.Duration
 }
 
 func NewHandler(hub *Hub, access AccessChecker, origins []string) *Handler {
-	return &Handler{hub: hub, access: access, origins: origins}
+	return &Handler{hub: hub, access: access, origins: origins, Recheck: DefaultRecheck}
+}
+
+// foreignTopics — канали чужих улюбленців, на які підписане одне з'єднання.
+type foreignTopics struct {
+	mu     sync.Mutex
+	topics map[string]bool
+}
+
+func (f *foreignTopics) add(t string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.topics[t] && len(f.topics) >= maxForeignTopics {
+		return false
+	}
+	f.topics[t] = true
+	return true
+}
+
+func (f *foreignTopics) remove(t string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.topics, t)
+}
+
+func (f *foreignTopics) list() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, 0, len(f.topics))
+	for t := range f.topics {
+		out = append(out, t)
+	}
+	return out
 }
 
 // ServeHTTP обробляє GET /api/v1/ws. Користувач уже перевірений middleware Authenticate.
@@ -67,18 +107,52 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	client := NewClient()
 	defer h.hub.LeaveAll(client)
+	foreign := &foreignTopics{topics: make(map[string]bool)}
 
 	slog.InfoContext(ctx, "websocket connected", "user", userID)
 	defer slog.InfoContext(ctx, "websocket disconnected", "user", userID)
 
 	// власного улюбленця слухаємо одразу, без окремої команди
-	h.subscribe(ctx, client, userID, PetTopic(userID))
+	h.subscribe(ctx, client, foreign, userID, PetTopic(userID))
 
 	go h.writeLoop(ctx, cancel, conn, client)
-	h.readLoop(ctx, conn, client, userID)
+	go h.recheckLoop(ctx, client, foreign, userID)
+	h.readLoop(ctx, conn, client, foreign, userID)
 }
 
-func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, c *Client, userID string) {
+// recheckLoop періодично перевіряє доступ до чужих каналів: після блокування чи
+// розриву дружби підписка знімається, а клієнт отримує {"type":"error","data":{"message":"forbidden",...}}.
+func (h *Handler) recheckLoop(ctx context.Context, c *Client, foreign *foreignTopics, userID string) {
+	period := h.Recheck
+	if period <= 0 {
+		period = DefaultRecheck
+	}
+	ticker := time.NewTicker(period)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			for _, topic := range foreign.list() {
+				owner := strings.TrimPrefix(topic, "pet:")
+				allowed, err := h.access.CanView(ctx, userID, owner)
+				if err != nil {
+					// БД тимчасово недоступна — не відписуємо, перевіримо наступного разу
+					slog.WarnContext(ctx, "recheck realtime access", "user", userID, "topic", topic, "err", err)
+					continue
+				}
+				if !allowed {
+					h.hub.Leave(topic, c)
+					foreign.remove(topic)
+					c.trySend(encode(TypeError, map[string]string{"message": "forbidden", "topic": topic}))
+				}
+			}
+		}
+	}
+}
+
+func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, c *Client, foreign *foreignTopics, userID string) {
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -91,9 +165,10 @@ func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, c *Client,
 		}
 		switch cmd.Type {
 		case "subscribe":
-			h.subscribe(ctx, c, userID, cmd.Topic)
+			h.subscribe(ctx, c, foreign, userID, cmd.Topic)
 		case "unsubscribe":
 			h.hub.Leave(cmd.Topic, c)
+			foreign.remove(cmd.Topic)
 		default:
 			c.trySend(encode(TypeError, map[string]string{"message": "unknown command"}))
 		}
@@ -126,7 +201,8 @@ func (h *Handler) writeLoop(ctx context.Context, cancel context.CancelFunc, conn
 	}
 }
 
-func (h *Handler) subscribe(ctx context.Context, c *Client, userID, topic string) {
+// subscribe підписує клієнта на pet:<ownerId>, якщо AccessChecker дозволяє (власник або друг).
+func (h *Handler) subscribe(ctx context.Context, c *Client, foreign *foreignTopics, userID, topic string) {
 	owner, ok := strings.CutPrefix(topic, "pet:")
 	if !ok || owner == "" {
 		c.trySend(encode(TypeError, map[string]string{"message": "unknown topic", "topic": topic}))
@@ -138,6 +214,10 @@ func (h *Handler) subscribe(ctx context.Context, c *Client, userID, topic string
 	}
 	if err != nil || !allowed {
 		c.trySend(encode(TypeError, map[string]string{"message": "forbidden", "topic": topic}))
+		return
+	}
+	if owner != userID && !foreign.add(topic) {
+		c.trySend(encode(TypeError, map[string]string{"message": "too many subscriptions", "topic": topic}))
 		return
 	}
 	h.hub.Join(topic, c)

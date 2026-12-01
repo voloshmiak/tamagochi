@@ -135,7 +135,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Counter:  st.counter,
 		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
 		Origins:  []string{cfg.PublicURL},
-		Realtime: realtime.NewHandler(hub, realtime.OwnerOnly{}, wsOrigins(cfg.PublicURL)),
+		Realtime: realtime.NewHandler(hub, friendsAccess{social: socialSvc}, wsOrigins(cfg.PublicURL)),
 		Checks:   st.checks,
 		Metrics:  metrics,
 	})

@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type Friend, type Stats } from "../../api/client";
 import { errorText } from "../../api/errors";
 import { avatarEmoji } from "../profile/avatars";
 import { statusOf } from "../home/HomePage";
+import { petTopic, watchTopic } from "../realtime/topics";
+import { FriendPetView } from "./FriendPetView";
 import { useBlock } from "./useBlock";
 
 const STATS: { key: keyof Stats; icon: string }[] = [
@@ -27,6 +30,15 @@ export function FriendList() {
     const friends = useQuery({ queryKey: ["friends"], queryFn: api.friends, refetchInterval: 60_000 });
     const list = friends.data?.friends ?? [];
     const block = useBlock();
+    const [watching, setWatching] = useState<Friend>();
+
+    // FR-SOC-04: поки список на екрані, стан улюбленців друзів оновлюється наживо через WebSocket
+    const ids = list.map((f) => f.id).join(",");
+    useEffect(() => {
+        if (!ids) return;
+        const stops = ids.split(",").map((id) => watchTopic(petTopic(id)));
+        return () => stops.forEach((stop) => stop());
+    }, [ids]);
 
     return (
         <div className="flex flex-col gap-2">
@@ -36,11 +48,18 @@ export function FriendList() {
             {list.length > 0 && (
                 <ul className="flex flex-col gap-2">
                     {list.map((f) => (
-                        <FriendRow key={f.id} friend={f} onBlock={() => block.ask(f.id, f.nickname)} blocking={block.pending} />
+                        <FriendRow
+                            key={f.id}
+                            friend={f}
+                            onWatch={() => setWatching(f)}
+                            onBlock={() => block.ask(f.id, f.nickname)}
+                            blocking={block.pending}
+                        />
                     ))}
                 </ul>
             )}
             {block.error && <p role="alert" className="text-sm font-bold text-coral-deep">{errorText(block.error)}</p>}
+            {watching && <FriendPetView friend={watching} onClose={() => setWatching(undefined)} />}
         </div>
     );
 }
@@ -61,7 +80,7 @@ function BlockButton({ name, onClick, disabled }: { name: string; onClick: () =>
     );
 }
 
-function FriendRow({ friend, onBlock, blocking }: { friend: Friend; onBlock: () => void; blocking: boolean }) {
+function FriendRow({ friend, onWatch, onBlock, blocking }: { friend: Friend; onWatch: () => void; onBlock: () => void; blocking: boolean }) {
     const { t } = useTranslation();
     const pet = friend.pet;
 
@@ -83,6 +102,15 @@ function FriendRow({ friend, onBlock, blocking }: { friend: Friend; onBlock: () 
             <div className="flex items-center gap-2">
                 <span className="flex-1 truncate font-bold"><span aria-hidden>{avatarEmoji(friend.avatar)}</span> {friend.nickname}</span>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[status]}`}>{t(`pet.status.${status}`)}</span>
+                <button
+                    type="button"
+                    onClick={onWatch}
+                    aria-label={t("friends.watchName", { name: friend.nickname })}
+                    title={t("friends.watch")}
+                    className="shrink-0 rounded-full px-1.5 text-base hover:bg-mint"
+                >
+                    👁
+                </button>
                 <BlockButton name={friend.nickname} onClick={onBlock} disabled={blocking} />
             </div>
             <p className="text-xs text-muted">

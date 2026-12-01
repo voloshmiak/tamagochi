@@ -15,6 +15,7 @@ export type Avatar = components["schemas"]["Avatar"];
 export type UpdateProfile = components["schemas"]["UpdateProfileRequest"];
 export type Friend = components["schemas"]["Friend"];
 export type FriendPet = components["schemas"]["FriendPet"];
+export type FriendList = components["schemas"]["FriendList"];
 
 export class ApiError extends Error {
   constructor(

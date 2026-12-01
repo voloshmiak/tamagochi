@@ -28,7 +28,7 @@ const ACTION_STYLE: { action: Action; icon: string; cls: string }[] = [
 
 const LOW = 40;
 
-function feelingOf(stats: Stats): Feeling {
+export function feelingOf(stats: Stats): Feeling {
   const needs: [Feeling, number][] = [
     ["hungry", stats.satiety],
     ["sleepy", stats.energy],
