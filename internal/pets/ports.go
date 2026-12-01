@@ -39,3 +39,7 @@ type LowStatScheduler interface {
 type Publisher interface {
 	PetUpdated(ctx context.Context, p *Pet)
 }
+
+type Scorer interface {
+	AddPoints(ctx context.Context, ownerID string, points int) error
+}

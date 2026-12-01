@@ -2,44 +2,137 @@ package leaderboard
 
 import (
 	"context"
-
-	"github.com/voloshmiak/tamagochi/internal/platform/apperr"
+	"fmt"
 )
 
 const TopN = 100
 
+type Player struct {
+	ID       string
+	Nickname string
+	Avatar   string
+}
+
+type Score struct {
+	UserID string
+	Points int
+	Rank   int
+}
+
 type Entry struct {
-	UserID string `json:"userId"`
-	Score  int    `json:"score"`
-	Rank   int    `json:"rank"`
+	Player Player
+	Points int
+	Rank   int
+}
+
+type Board struct {
+	Top []Entry
+	Me  *Entry
 }
 
 type Store interface {
 	Add(ctx context.Context, userID string, points int) error
-	Ranked(ctx context.Context) ([]Entry, error)
+	Top(ctx context.Context, n int) ([]Score, error)
+	Position(ctx context.Context, userID string) (Score, bool, error)
+	Remove(ctx context.Context, userIDs ...string) error
 }
 
-type FriendLister interface {
-	Friends(ctx context.Context, user string) ([]string, error)
+type PlayerDirectory interface {
+	Players(ctx context.Context, ids []string) (map[string]Player, error)
 }
 
 type Service struct {
 	store   Store
-	friends FriendLister
+	players PlayerDirectory
 }
 
-func NewService(store Store, friends FriendLister) *Service {
-	return &Service{store: store, friends: friends}
+func NewService(store Store, players PlayerDirectory) *Service {
+	return &Service{store: store, players: players}
 }
 
 func (s *Service) AddPoints(ctx context.Context, userID string, points int) error {
-	return apperr.ErrNotImplemented
+	if points <= 0 {
+		return nil
+	}
+	if err := s.store.Add(ctx, userID, points); err != nil {
+		return fmt.Errorf("add points: %w", err)
+	}
+	return nil
 }
 
-func (s *Service) Global(ctx context.Context, user string, n int) ([]Entry, Entry, error) {
-	return nil, Entry{}, apperr.ErrNotImplemented
+func (s *Service) Global(ctx context.Context, user string) (Board, error) {
+	top, err := s.top(ctx)
+	if err != nil {
+		return Board{}, err
+	}
+	board := Board{Top: top}
+	for i := range top {
+		if top[i].Player.ID == user {
+			me := top[i]
+			board.Me = &me
+			return board, nil
+		}
+	}
+	me, err := s.position(ctx, user)
+	if err != nil {
+		return Board{}, err
+	}
+	board.Me = me
+	return board, nil
 }
 
-func (s *Service) Friends(ctx context.Context, user string) ([]Entry, error) {
-	return nil, apperr.ErrNotImplemented
+func (s *Service) top(ctx context.Context) ([]Entry, error) {
+	for attempt := 0; ; attempt++ {
+		scores, err := s.store.Top(ctx, TopN)
+		if err != nil {
+			return nil, fmt.Errorf("top scores: %w", err)
+		}
+		entries, gone, err := s.resolve(ctx, scores)
+		if err != nil {
+			return nil, err
+		}
+		if len(gone) == 0 || attempt > 0 {
+			return entries, nil
+		}
+		if err := s.store.Remove(ctx, gone...); err != nil {
+			return nil, fmt.Errorf("remove deleted players: %w", err)
+		}
+	}
+}
+
+func (s *Service) position(ctx context.Context, user string) (*Entry, error) {
+	score, found, err := s.store.Position(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("player position: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	entries, _, err := s.resolve(ctx, []Score{score})
+	if err != nil || len(entries) == 0 {
+		return nil, err
+	}
+	return &entries[0], nil
+}
+
+func (s *Service) resolve(ctx context.Context, scores []Score) ([]Entry, []string, error) {
+	ids := make([]string, len(scores))
+	for i, sc := range scores {
+		ids[i] = sc.UserID
+	}
+	players, err := s.players.Players(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load players: %w", err)
+	}
+	entries := make([]Entry, 0, len(scores))
+	var gone []string
+	for _, sc := range scores {
+		p, ok := players[sc.UserID]
+		if !ok {
+			gone = append(gone, sc.UserID)
+			continue
+		}
+		entries = append(entries, Entry{Player: p, Points: sc.Points, Rank: sc.Rank})
+	}
+	return entries, gone, nil
 }

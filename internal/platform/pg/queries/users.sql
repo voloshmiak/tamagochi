@@ -34,3 +34,6 @@ UPDATE users SET nickname = $2, avatar = $3 WHERE id = $1;
 
 -- name: DeleteUser :execrows
 DELETE FROM users WHERE id = $1;
+
+-- name: UsersByIDs :many
+SELECT * FROM users WHERE id = ANY(sqlc.arg(ids)::text[]);

@@ -431,6 +431,19 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /leaderboard/global:
+    get:
+      operationId: getGlobalLeaderboard
+      tags: [leaderboard]
+      summary: Top 100 players by care points and your own position (FR-LB-01)
+      description: >
+        Every successful care action adds its points to a Redis sorted set (ZINCRBY).
+        Players with equal points share no rank: the order between them is stable.
+        `me` is absent until you earn your first points.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Leaderboard" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+
 components:
   parameters:
     Provider:
@@ -724,3 +737,19 @@ components:
         friends:
           type: array
           items: { $ref: "#/components/schemas/Friend" }
+    LeaderboardEntry:
+      type: object
+      required: [rank, score, player]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        score: { type: integer }
+        player: { $ref: "#/components/schemas/Player" }
+    Leaderboard:
+      type: object
+      required: [top]
+      properties:
+        top:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/LeaderboardEntry" }
+        me: { $ref: "#/components/schemas/LeaderboardEntry" }

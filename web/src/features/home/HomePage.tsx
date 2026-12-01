@@ -68,6 +68,7 @@ export function HomePage() {
       window.clearTimeout(animTimer.current);
       animTimer.current = window.setTimeout(() => setAnim(undefined), 2800);
       void qc.invalidateQueries({ queryKey: ["inventory"] });
+      void qc.invalidateQueries({ queryKey: ["leaderboard"] });
     },
   });
 

@@ -87,7 +87,7 @@ tamagochi/
 | trade | `Service`, `IdempotencyStore` | сценарії обміну | заглушки |
 | pets | `Service.ReserveItems`, `ReleaseItems`, `ExchangeItems` | реалізація `trade.InventoryPort`: атомарно, з блокуванням інвентарів у сталому порядку | ✅ |
 | social | `Relation`, `Service`, `Repository`, `UserDirectory`, `PetDirectory` | пошук гравців, запити в друзі, список друзів, приватність улюбленця, блокування | ✅ + PostgreSQL та in-memory адаптери |
-| leaderboard | `Entry`, `Service`, `Store` | рейтинги | заглушки |
+| leaderboard | `Service`, `Store` (`RedisStore`, `MemoryStore`), `PlayerDirectory`, `Handler` | очки догляду, глобальний рейтинг (топ-100 + моя позиція) | ✅ + Redis та in-memory адаптери |
 | notify | `Service`, `Preferences`, `SubscriptionStore`, `PreferenceStore`, `Sender` | підписки, типи, тихі години, ліміт 5/добу, видалення підписки на 410 | ✅ + PostgreSQL, Redis, Web Push та in-memory адаптери |
 | auth | `OAuthProvider`, `IdentityRepository`, `LoginGuard` | вхід через Google/GitHub, 5 невдалих входів за 15 хв | ✅ |
 | engine | `Engine`, `Notifier` | задачі `system:ping`, `pet:low-stat-check`, `notify:send`; постановка в чергу після COMMIT | ✅ |
@@ -401,6 +401,26 @@ olesya: «Погодувати» ──POST──▶ API (репліка 1) ─�
 **Що видаляється.** Один `DELETE FROM users`, решту прибирає `ON DELETE CASCADE`: улюбленець і його риси, інвентар, підтвердження email і посилання скидання пароля, прив'язки Google/GitHub, push-підписки, налаштування сповіщень, дружба, запити й блокування. Поточна refresh-сесія відкликається; сесії на інших пристроях більше не оновлюються, бо гравця немає (access-токен там доживає до 15 хв, але запити вже нічого не знаходять). Заплановані задачі `pet-engine` для видаленого улюбленця завершуються без дій. У браузері видаляються кеш API і локальні дані гри, і застосунок відкривається з повідомленням «Обліковий запис і всі дані видалено». Email і нікнейм після цього знову вільні.
 
 Код: [internal/auth/profile.go](internal/auth/profile.go), тести [internal/auth/profile_test.go](internal/auth/profile_test.go), інтерфейс [web/src/features/profile/ProfileSettings.tsx](web/src/features/profile/ProfileSettings.tsx).
+
+## Вимоги спринту 4
+
+| Вимога | Як виконано | Як перевірити |
+|---|---|---|
+| FR-LB-01 Очки догляду та глобальний рейтинг (SCRUM-81) | Див. розділ нижче | «Ігрова кімната» → «Глобальний рейтинг»; `ZREVRANGE leaderboard:global 0 -1 WITHSCORES` у Redis |
+
+### Очки догляду й глобальний рейтинг (FR-LB-01)
+
+| | |
+|---|---|
+| Очки | кожна успішна дія дає очки з `ActionRule.Points()`: «Погодувати» і «Пограти» — 10, «Помити» і «Спати» — 5. Дія на кулдауні, без потрібного предмета чи з помилкою очок не дає |
+| Запис | після COMMIT транзакції дії (`tx.AfterCommit`) `pets.Service` викликає `leaderboard.Service.AddPoints`, а той — `ZINCRBY leaderboard:global <очки> <userId>`. Транзакція, що відкотилася, очок не додає; запис іде до відповіді клієнту, тож рейтинг уже актуальний, коли гравець бачить результат дії |
+| API | `GET /leaderboard/global` → `{top: [{rank, score, player}], me?}`: `top` — до 100 гравців (`ZREVRANGE … WITHSCORES`), `me` — власна позиція (`ZREVRANK` + `ZSCORE` в одній транзакції Redis), навіть якщо гравець поза топ-100. Без очок `me` відсутнє |
+| Рівні очки | порядок між гравцями з однаковими очками сталий (порядок Redis), тож місця не стрибають між запитами |
+| Видалені акаунти | нікнейми й аватари беруться одним запитом `UsersByIDs`; гравця, якого вже немає, рейтинг сам прибирає з `ZSET` (`ZREM`) і перечитує топ |
+| Без Redis | `MemoryStore` з тим самим порядком — для запуску без `REDIS_URL` |
+| Інтерфейс | «Ігрова кімната» → панель «Глобальний рейтинг»: медалі для перших трьох, власний рядок підсвічено; якщо гравець поза топ-100, його рядок показано окремо під списком |
+
+Код: [internal/leaderboard](internal/leaderboard), нарахування — `Service.award` у [internal/pets/service.go](internal/pets/service.go), інтерфейс — [web/src/features/leaderboard](web/src/features/leaderboard).
 
 ## Моніторинг і логи (NFR-MNT-05)
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/voloshmiak/tamagochi/internal/auth"
 	"github.com/voloshmiak/tamagochi/internal/config"
+	"github.com/voloshmiak/tamagochi/internal/leaderboard"
 	"github.com/voloshmiak/tamagochi/internal/notify"
 	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
@@ -31,6 +32,7 @@ type storage struct {
 	subscriptions notify.SubscriptionStore
 	preferences   notify.PreferenceStore
 	friendships   social.Repository
+	scores        leaderboard.Store
 	counter       ratelimit.Counter
 	broker        realtime.Broker
 	tx            tx.Manager
@@ -79,6 +81,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 		st.refresh = auth.NewMemoryRefreshStore(c)
 		st.counter = ratelimit.NewMemory(c)
 		st.broker = realtime.NewMemoryBroker()
+		st.scores = leaderboard.NewMemoryStore()
 		return st, nil
 	}
 	client, err := OpenRedis(ctx, cfg.RedisURL)
@@ -93,6 +96,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 	st.refresh = auth.RedisRefreshStore{Client: client, Clock: c}
 	st.counter = ratelimit.Redis{Client: client}
 	st.broker = realtime.RedisBroker{Client: client}
+	st.scores = leaderboard.RedisStore{Client: client}
 	return st, nil
 }
 

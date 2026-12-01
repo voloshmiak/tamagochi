@@ -493,6 +493,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leaderboard/global": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Top 100 players by care points and your own position (FR-LB-01)
+         * @description Every successful care action adds its points to a Redis sorted set (ZINCRBY). Players with equal points share no rank: the order between them is stable. `me` is absent until you earn your first points.
+         */
+        get: operations["getGlobalLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -691,6 +711,15 @@ export interface components {
         };
         FriendList: {
             friends: components["schemas"]["Friend"][];
+        };
+        LeaderboardEntry: {
+            rank: number;
+            score: number;
+            player: components["schemas"]["Player"];
+        };
+        Leaderboard: {
+            top: components["schemas"]["LeaderboardEntry"][];
+            me?: components["schemas"]["LeaderboardEntry"];
         };
     };
     responses: {
@@ -1495,6 +1524,27 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getGlobalLeaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaderboard"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
 }
