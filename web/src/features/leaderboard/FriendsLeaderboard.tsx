@@ -4,12 +4,12 @@ import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
 import { Panel } from "../../components/Panel";
 import { LeaderboardList } from "./LeaderboardList";
-
-export const FRIENDS_LEADERBOARD_KEY = ["leaderboard", "friends"] as const;
+import { FRIENDS_LEADERBOARD_KEY, useLiveLeaderboard } from "./live";
 
 export function FriendsLeaderboard() {
   const { t } = useTranslation();
-  const board = useQuery({ queryKey: FRIENDS_LEADERBOARD_KEY, queryFn: api.friendsLeaderboard });
+  const refetchInterval = useLiveLeaderboard();
+  const board = useQuery({ queryKey: FRIENDS_LEADERBOARD_KEY, queryFn: api.friendsLeaderboard, refetchInterval });
   const entries = board.data?.entries ?? [];
 
   return (

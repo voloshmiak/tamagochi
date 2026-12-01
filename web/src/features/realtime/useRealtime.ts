@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, type FriendList, type FriendPet, type Pet } from "../../api/client";
 import { attachSocket, petTopic } from "./topics";
+import { applyScoreChange, type ScoreChange } from "../leaderboard/live";
 
 type ServerMessage = { type: string; topic?: string; data?: unknown };
 
@@ -40,6 +41,7 @@ export function useRealtime(userId: string | undefined) {
         void qc.invalidateQueries({ queryKey: ["pet"] });
         void qc.invalidateQueries({ queryKey: ["friends"] });
         void qc.invalidateQueries({ queryKey: ["friend-pet"] });
+        void qc.invalidateQueries({ queryKey: ["leaderboard"] });
       };
 
       socket.onmessage = (event) => {
@@ -47,6 +49,10 @@ export function useRealtime(userId: string | undefined) {
         try {
           msg = JSON.parse(event.data);
         } catch {
+          return;
+        }
+        if (msg.type === "leaderboard.updated") {
+          applyScoreChange(qc, userId, msg.data as ScoreChange);
           return;
         }
         const topic = msg.topic ?? ownTopic;
