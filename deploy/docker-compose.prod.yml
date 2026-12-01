@@ -41,6 +41,34 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  # Щоденний бекап PostgreSQL (NFR-REL-02): о BACKUP_AT за UTC, 7 останніх копій у /opt/tamagochi/backups.
+  # Кожен дамп перевіряється відновленням у тимчасову базу; healthcheck червоний, якщо свіжого бекапу > 25 год.
+  backup:
+    image: postgres:17-alpine
+    command: ["sh", "/usr/local/bin/backup.sh"]
+    init: true # sleep у скрипті коректно зупиняється на docker stop
+    environment:
+      PGHOST: postgres
+      PGUSER: tamagochi
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set in .env}
+      PGDATABASE: tamagochi
+      BACKUP_AT: ${BACKUP_AT:-02:30}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./backup.sh:/usr/local/bin/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "/usr/local/bin/backup.sh", "fresh"]
+      interval: 1m
+      timeout: 10s
+      start_period: 5m
+      start_interval: 5s
+    logging: *logging
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     # AOF: сесії, лічильники й черга задач переживають перезапуск redis
