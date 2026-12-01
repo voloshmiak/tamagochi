@@ -20,7 +20,7 @@ export function Toggle({ label, hint, on, onChange, disabled }: { label: string;
         aria-label={label}
         disabled={disabled}
         onClick={onChange}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-mint-deep" : "bg-lilac"}`}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-mint-deep" : "bg-lilac-mid"}`}
       >
         <span className={`absolute top-1 size-5 rounded-full bg-white transition-all ${on ? "left-6" : "left-1"}`} />
       </button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useUI } from "../../store/ui";
 import { GameShell } from "./GameShell";
@@ -11,7 +11,7 @@ export function BerryCatch({ onBack }: { onBack: () => void }) {
   const [round, setRound] = useState(0);
   const [left, setLeft] = useState(DURATION);
   const [score, setScore] = useState(0);
-  const [drops, setDrops] = useState<{ id: number; x: number }[]>([]);
+  const [drops, setDrops] = useState<{ id: number; x: number; y: number }[]>([]);
   const nextId = useRef(0);
   const done = left <= 0;
 
@@ -25,7 +25,7 @@ export function BerryCatch({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (done) return;
-    const spawn = setInterval(() => setDrops((d) => [...d, { id: nextId.current++, x: 5 + Math.random() * 85 }]), 650);
+    const spawn = setInterval(() => setDrops((d) => [...d, { id: nextId.current++, x: 5 + Math.random() * 85, y: 5 + Math.random() * 75 }]), 650);
     return () => clearInterval(spawn);
   }, [done, round]);
 
@@ -53,7 +53,7 @@ export function BerryCatch({ onBack }: { onBack: () => void }) {
               }}
               onAnimationEnd={() => remove(d.id)}
               className="fall absolute text-4xl"
-              style={{ left: `${d.x}%` }}
+              style={{ left: `${d.x}%`, "--y": `${d.y}%` } as CSSProperties}
             >
               🍓
             </button>

@@ -14,7 +14,7 @@ const STATS: { key: keyof Stats; icon: string }[] = [
 const STATUS_STYLE = {
     great: "bg-mint text-mint-deep",
     ok: "bg-lilac/50 text-lilac-deep",
-    bad: "bg-coral/60 text-coral-deep",
+    bad: "bg-blush text-coral-deep",
 } as const;
 
 // показник нижче цього значення підсвічуємо — як поріг push-сповіщення на сервері

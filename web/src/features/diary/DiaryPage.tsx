@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Panel } from "../../components/Panel";
 import { useUI } from "../../store/ui";
 import { NotificationSettings, Toggle } from "../notifications/NotificationSettings";
+import { useReducedMotion } from "../motion/motion";
 
 export function DiaryPage() {
   const { t, i18n } = useTranslation();
   const ui = useUI();
+  const reduceMotion = useReducedMotion();
   const [text, setText] = useState("");
   const lang = i18n.resolvedLanguage ?? "uk";
   const demo = t("diary.entries", { returnObjects: true }) as { when: string; text: string }[];
@@ -72,6 +74,12 @@ export function DiaryPage() {
               className="flex-1 accent-lilac-deep"
             />
           </label>
+          <Toggle
+            label={t("diary.reduceMotion")}
+            hint={t("diary.reduceMotionHint")}
+            on={reduceMotion}
+            onChange={() => ui.setReduceMotion(!reduceMotion)}
+          />
           <NotificationSettings />
         </Panel>
       </aside>
