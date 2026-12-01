@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Panel } from "../../components/Panel";
 import { DEMO } from "../home/demo";
 import { FriendsPanel } from "../social/FriendsPanel";
+import { GlobalLeaderboard } from "../leaderboard/GlobalLeaderboard";
 import { BerryCatch } from "./BerryCatch";
 import { Hide } from "./Hide";
 import { Memo } from "./Memo";
@@ -51,6 +52,7 @@ export function PlayPage() {
           </ol>
           <button className="chunky justify-center bg-mint [--edge:#23804a]">{t("play.visit")}</button>
         </Panel>
+        <GlobalLeaderboard />
       </aside>
     </div>
   );

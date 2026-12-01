@@ -18,6 +18,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/config"
 	"github.com/voloshmiak/tamagochi/internal/engine"
+	"github.com/voloshmiak/tamagochi/internal/leaderboard"
 	"github.com/voloshmiak/tamagochi/internal/notify"
 	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
@@ -101,6 +102,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		ResetURL: cfg.PublicURL + "/#reset=",
 	})
 	rules := pets.DefaultRules()
+	leaderboardSvc := leaderboard.NewService(st.scores, leaderboardPlayers{users: st.users})
 	petSvc := pets.NewService(pets.Deps{
 		Pets:      st.pets,
 		Inventory: st.inventory,
@@ -110,6 +112,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Rules:     rules,
 		LowStat:   notifier,
 		Publisher: petPublisher{broker: st.broker, rules: rules},
+		Scorer:    leaderboardSvc,
 	})
 	notifySvc := newNotifyService(cfg, st, c)
 	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, petDirectory{pets: petSvc}, notifier, c)
@@ -127,10 +130,11 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 	}
 
 	return Router(tokens, Server{
-		Handler:       auth.NewHandler(authSvc, oauthOptions(cfg, c)),
-		PetsHandler:   pets.NewHandler(petSvc, c),
-		NotifyHandler: notify.NewHandler(notifySvc),
-		SocialHandler: social.NewHandler(socialSvc),
+		Handler:            auth.NewHandler(authSvc, oauthOptions(cfg, c)),
+		PetsHandler:        pets.NewHandler(petSvc, c),
+		NotifyHandler:      notify.NewHandler(notifySvc),
+		SocialHandler:      social.NewHandler(socialSvc),
+		LeaderboardHandler: leaderboard.NewHandler(leaderboardSvc),
 	}, RouterOptions{
 		Counter:  st.counter,
 		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
@@ -219,12 +223,14 @@ type Server struct {
 	*PetsHandler
 	*NotifyHandler
 	*SocialHandler
+	*LeaderboardHandler
 }
 
 type (
-	PetsHandler   = pets.Handler
-	NotifyHandler = notify.Handler
-	SocialHandler = social.Handler
+	PetsHandler        = pets.Handler
+	NotifyHandler      = notify.Handler
+	SocialHandler      = social.Handler
+	LeaderboardHandler = leaderboard.Handler
 )
 
 var _ oapi.ServerInterface = Server{}

@@ -133,6 +133,18 @@ func (r *MemoryUserRepository) ByID(_ context.Context, id string) (User, error) 
 	return User{}, ErrUserNotFound
 }
 
+func (r *MemoryUserRepository) ByIDs(_ context.Context, ids []string) ([]User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := r.users[id]; ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
 func (r *MemoryUserRepository) MarkEmailVerified(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

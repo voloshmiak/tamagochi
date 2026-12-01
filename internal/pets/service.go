@@ -27,6 +27,7 @@ type Deps struct {
 	DailyReward map[string]int
 	LowStat     LowStatScheduler
 	Publisher   Publisher
+	Scorer      Scorer
 }
 
 type Service struct {
@@ -132,6 +133,7 @@ func (s *Service) Perform(ctx context.Context, ownerID string, action Action) (A
 			return err
 		}
 		s.afterSave(ctx, pet)
+		s.award(ctx, ownerID, rule.Points())
 		res.Pet, res.Points = pet, rule.Points()
 		return nil
 	})
@@ -166,6 +168,17 @@ func (s *Service) ClaimDailyReward(ctx context.Context, ownerID string) (map[str
 }
 
 func (s *Service) Now() time.Time { return s.d.Clock.Now() }
+
+func (s *Service) award(ctx context.Context, ownerID string, points int) {
+	if s.d.Scorer == nil || points <= 0 {
+		return
+	}
+	tx.AfterCommit(ctx, func(ctx context.Context) {
+		if err := s.d.Scorer.AddPoints(ctx, ownerID, points); err != nil {
+			slog.ErrorContext(ctx, "add care points", "owner", ownerID, "points", points, "err", err)
+		}
+	})
+}
 
 func (s *Service) afterSave(ctx context.Context, pet *Pet) {
 	snapshot := pet.Clone()

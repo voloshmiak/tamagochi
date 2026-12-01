@@ -71,6 +71,7 @@ var (
 type UserRepository interface {
 	Create(ctx context.Context, u User) error
 	ByID(ctx context.Context, id string) (User, error)
+	ByIDs(ctx context.Context, ids []string) ([]User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByNickname(ctx context.Context, nickname string) (User, error)
 	// SearchByNickname шукає гравців, чий нікнейм починається з prefix (без урахування регістру)

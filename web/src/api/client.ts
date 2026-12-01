@@ -16,6 +16,8 @@ export type UpdateProfile = components["schemas"]["UpdateProfileRequest"];
 export type Friend = components["schemas"]["Friend"];
 export type FriendPet = components["schemas"]["FriendPet"];
 export type FriendList = components["schemas"]["FriendList"];
+export type Leaderboard = components["schemas"]["Leaderboard"];
+export type LeaderboardEntry = components["schemas"]["LeaderboardEntry"];
 
 export class ApiError extends Error {
   constructor(
@@ -98,6 +100,7 @@ export const api = {
   blockedPlayers: () => unwrap(http.GET("/players/blocked")),
   blockPlayer: (userId: string) => unwrap(http.PUT("/players/{userId}/block", { params: { path: { userId } } })),
   unblockPlayer: (userId: string) => unwrap(http.DELETE("/players/{userId}/block", { params: { path: { userId } } })),
+  globalLeaderboard: () => unwrap(http.GET("/leaderboard/global")),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;

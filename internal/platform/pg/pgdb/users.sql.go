@@ -218,3 +218,35 @@ func (q *Queries) UserByNickname(ctx context.Context, nickname string) (User, er
 	)
 	return i, err
 }
+
+const usersByIDs = `-- name: UsersByIDs :many
+SELECT id, email, nickname, password_hash, email_verified, created_at, avatar FROM users WHERE id = ANY($1::text[])
+`
+
+func (q *Queries) UsersByIDs(ctx context.Context, ids []string) ([]User, error) {
+	rows, err := q.db.Query(ctx, usersByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []User{}
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Nickname,
+			&i.PasswordHash,
+			&i.EmailVerified,
+			&i.CreatedAt,
+			&i.Avatar,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

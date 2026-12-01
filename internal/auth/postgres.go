@@ -42,6 +42,22 @@ func (r PgUserRepository) ByID(ctx context.Context, id string) (User, error) {
 	return userOf(pg.Queries(ctx, r.Pool).UserByID(ctx, id))
 }
 
+func (r PgUserRepository) ByIDs(ctx context.Context, ids []string) ([]User, error) {
+	rows, err := pg.Queries(ctx, r.Pool).UsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("users by ids: %w", err)
+	}
+	out := make([]User, 0, len(rows))
+	for _, row := range rows {
+		u, err := userOf(row, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, nil
+}
+
 func (r PgUserRepository) ByEmail(ctx context.Context, email string) (User, error) {
 	return userOf(pg.Queries(ctx, r.Pool).UserByEmail(ctx, email))
 }

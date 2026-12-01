@@ -316,5 +316,13 @@
     "deleteButton": "Delete forever",
     "cancel": "Cancel",
     "deletedNotice": "Your account and all its data have been deleted."
+  },
+  "leaderboard": {
+    "global": "Global ranking",
+    "empty": "Nobody has earned care points yet. Be the first!",
+    "unranked": "You are not ranked yet: care for your pet to earn points.",
+    "myPlace": "Your place: {{rank}} · points: {{score}}",
+    "points": "Points: {{n}}",
+    "you": "you"
   }
 }
