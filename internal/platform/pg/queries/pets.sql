@@ -14,9 +14,10 @@ SET name = $2, appearance = $3, satiety = $4, mood = $5, energy = $6, cleanlines
     updated_at = $8, last_actions = $9
 WHERE id = $1;
 
--- name: InsertPetTraits :exec
+-- name: UpsertPetTraits :exec
 INSERT INTO pet_traits (pet_id, trait, weight)
-SELECT sqlc.arg(pet_id), unnest(sqlc.arg(traits)::text[]), unnest(sqlc.arg(weights)::double precision[]);
+SELECT sqlc.arg(pet_id), unnest(sqlc.arg(traits)::text[]), unnest(sqlc.arg(weights)::double precision[])
+ON CONFLICT (pet_id, trait) DO UPDATE SET weight = EXCLUDED.weight;
 
 -- name: PetTraits :many
 SELECT trait, weight FROM pet_traits WHERE pet_id = $1;

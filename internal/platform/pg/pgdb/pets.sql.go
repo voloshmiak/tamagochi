@@ -46,22 +46,6 @@ func (q *Queries) CreatePet(ctx context.Context, arg CreatePetParams) error {
 	return err
 }
 
-const insertPetTraits = `-- name: InsertPetTraits :exec
-INSERT INTO pet_traits (pet_id, trait, weight)
-SELECT $1, unnest($2::text[]), unnest($3::double precision[])
-`
-
-type InsertPetTraitsParams struct {
-	PetID   string
-	Traits  []string
-	Weights []float64
-}
-
-func (q *Queries) InsertPetTraits(ctx context.Context, arg InsertPetTraitsParams) error {
-	_, err := q.db.Exec(ctx, insertPetTraits, arg.PetID, arg.Traits, arg.Weights)
-	return err
-}
-
 const petByOwner = `-- name: PetByOwner :one
 SELECT id, owner_id, name, appearance, satiety, mood, energy, cleanliness, born_at, updated_at, last_actions FROM pets WHERE owner_id = $1
 `
@@ -172,4 +156,21 @@ func (q *Queries) UpdatePet(ctx context.Context, arg UpdatePetParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertPetTraits = `-- name: UpsertPetTraits :exec
+INSERT INTO pet_traits (pet_id, trait, weight)
+SELECT $1, unnest($2::text[]), unnest($3::double precision[])
+ON CONFLICT (pet_id, trait) DO UPDATE SET weight = EXCLUDED.weight
+`
+
+type UpsertPetTraitsParams struct {
+	PetID   string
+	Traits  []string
+	Weights []float64
+}
+
+func (q *Queries) UpsertPetTraits(ctx context.Context, arg UpsertPetTraitsParams) error {
+	_, err := q.db.Exec(ctx, upsertPetTraits, arg.PetID, arg.Traits, arg.Weights)
+	return err
 }

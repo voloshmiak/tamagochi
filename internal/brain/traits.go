@@ -3,6 +3,7 @@ package brain
 import (
 	"cmp"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
 )
@@ -17,6 +18,26 @@ const (
 )
 
 var AllTraits = []Trait{TraitGlutton, TraitLazy, TraitPlayful, TraitShy}
+
+const (
+	EventFeed  Event = "feed"
+	EventPlay  Event = "play"
+	EventSleep Event = "sleep"
+	EventWash  Event = "wash"
+)
+
+const (
+	DriftStep       = 0.02
+	NeglectLevel    = 20.0
+	OvereatingLevel = 70.0
+)
+
+var careDrift = map[Event]map[Trait]float64{
+	EventFeed:  {TraitGlutton: 0.5},
+	EventPlay:  {TraitPlayful: 1, TraitLazy: -0.5, TraitShy: -0.5},
+	EventSleep: {TraitLazy: 1, TraitPlayful: -0.5},
+	EventWash:  {TraitShy: -0.25},
+}
 
 type Traits map[Trait]float64
 
@@ -43,4 +64,33 @@ func (t Traits) Dominant() Trait {
 		}
 	}
 	return best
+}
+
+func (t Traits) Drift(ev Event, before Input) Traits {
+	delta := maps.Clone(careDrift[ev])
+	if delta == nil {
+		delta = make(map[Trait]float64)
+	}
+	if ev == EventFeed && before.Satiety >= OvereatingLevel {
+		delta[TraitGlutton] += 0.5
+	}
+	if neglected(before) {
+		delta[TraitShy] += 1
+	}
+	out := make(Traits, len(AllTraits))
+	for _, tr := range AllTraits {
+		out[tr] = t[tr]
+	}
+	for tr, d := range delta {
+		out[tr] = clampWeight(out[tr] + d*DriftStep)
+	}
+	return out
+}
+
+func neglected(in Input) bool {
+	return min(in.Satiety, in.Mood, in.Energy, in.Cleanliness) < NeglectLevel
+}
+
+func clampWeight(v float64) float64 {
+	return math.Round(min(max(v, 0), 1)*1000) / 1000
 }

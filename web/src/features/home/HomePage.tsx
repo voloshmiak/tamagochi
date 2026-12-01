@@ -148,8 +148,10 @@ function PetCard({ pet }: { pet: Pet }) {
       </div>
       {traits.length > 0 && (
         <ul aria-label={t("pet.traits")} className="flex flex-wrap gap-1.5">
-          {traits.map(([k]) => (
-            <li key={k} className="rounded-full bg-lilac/50 px-3 py-0.5 text-xs font-bold text-lilac-deep">{t(`pet.traitNames.${k}`, { defaultValue: k })}</li>
+          {traits.map(([k, w]) => (
+            <li key={k} className="rounded-full bg-lilac/50 px-3 py-0.5 text-xs font-bold text-lilac-deep">
+              {t(`pet.traitNames.${k}`, { defaultValue: k })} {Math.round(w * 100)}%
+            </li>
           ))}
         </ul>
       )}
