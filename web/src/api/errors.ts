@@ -20,6 +20,7 @@ export function errorText(err: unknown): string {
     case "forbidden":
       return t("errors.forbidden");
     case "not_found":
+      if (msg.includes("friend request")) return t("errors.requestGone");
       return msg.includes("player") || msg.includes("user") ? t("errors.playerNotFound") : t("errors.notFound");
     case "conflict":
       if (msg.includes("email already")) return t("errors.emailTaken");

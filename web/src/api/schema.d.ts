@@ -319,13 +319,48 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Friend requests the player received and has not answered yet, newest first (FR-SOC-02) */
+        get: operations["listFriendRequests"];
         put?: never;
         /**
          * Send a friend request by nickname (FR-SOC-01)
          * @description A request to yourself answers 400; a repeated request or a request to a player you already have a relation with answers 409.
          */
         post: operations["sendFriendRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/friends/requests/{userId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the friend request that the player `userId` sent you (FR-SOC-02) */
+        post: operations["acceptFriendRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/friends/requests/{userId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline the friend request that the player `userId` sent you; they can send a new one later (FR-SOC-02) */
+        post: operations["declineFriendRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -485,6 +520,14 @@ export interface components {
             to: components["schemas"]["Player"];
             /** Format: date-time */
             createdAt: string;
+        };
+        IncomingFriendRequest: {
+            from: components["schemas"]["Player"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        IncomingFriendRequestList: {
+            requests: components["schemas"]["IncomingFriendRequest"][];
         };
     };
     responses: {
@@ -987,6 +1030,27 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    listFriendRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomingFriendRequestList"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     sendFriendRequest: {
         parameters: {
             query?: never;
@@ -1013,6 +1077,50 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    acceptFriendRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    declineFriendRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

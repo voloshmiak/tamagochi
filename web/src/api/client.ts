@@ -78,6 +78,11 @@ export const api = {
   setNotificationPreferences: (body: NotificationPreferences) => unwrap(http.PUT("/notifications/preferences", { body })),
   searchPlayers: (nickname: string) => unwrap(http.GET("/players", { params: { query: { nickname } } })),
   sendFriendRequest: (nickname: string) => unwrap(http.POST("/friends/requests", { body: { nickname } })),
+  friendRequests: () => unwrap(http.GET("/friends/requests")),
+  acceptFriendRequest: (userId: string) =>
+      unwrap(http.POST("/friends/requests/{userId}/accept", { params: { path: { userId } } })),
+  declineFriendRequest: (userId: string) =>
+      unwrap(http.POST("/friends/requests/{userId}/decline", { params: { path: { userId } } })),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;

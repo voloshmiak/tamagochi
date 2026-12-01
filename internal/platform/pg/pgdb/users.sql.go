@@ -12,7 +12,7 @@ import (
 
 const consumeEmailVerification = `-- name: ConsumeEmailVerification :one
 DELETE FROM email_verifications WHERE token_hash = $1
-RETURNING token_hash, user_id, expires_at
+    RETURNING token_hash, user_id, expires_at
 `
 
 func (q *Queries) ConsumeEmailVerification(ctx context.Context, tokenHash string) (EmailVerification, error) {
@@ -79,7 +79,7 @@ const searchUsersByNickname = `-- name: SearchUsersByNickname :many
 SELECT id, email, nickname, password_hash, email_verified, created_at FROM users
 WHERE lower(nickname) LIKE lower($1::text) || '%'
 ORDER BY lower(nickname)
-LIMIT $2
+    LIMIT $2
 `
 
 type SearchUsersByNicknameParams struct {

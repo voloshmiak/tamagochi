@@ -16,6 +16,17 @@ type socialDirectory struct {
 
 var _ social.UserDirectory = socialDirectory{}
 
+func (d socialDirectory) ByID(ctx context.Context, id string) (social.Player, error) {
+	u, err := d.users.ByID(ctx, id)
+	if errors.Is(err, auth.ErrUserNotFound) {
+		return social.Player{}, social.ErrPlayerNotFound
+	}
+	if err != nil {
+		return social.Player{}, err
+	}
+	return social.Player{ID: u.ID, Nickname: u.Nickname}, nil
+}
+
 func (d socialDirectory) ByNickname(ctx context.Context, nickname string) (social.Player, error) {
 	u, err := d.users.ByNickname(ctx, nickname)
 	if errors.Is(err, auth.ErrUserNotFound) {
