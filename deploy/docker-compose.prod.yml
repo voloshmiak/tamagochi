@@ -123,6 +123,11 @@ services:
       <<: *app-env
       MIGRATE_ON_START: "false"
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm-local:11434/v1}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-8s}
       METRICS_ADDR: ":9090" # метрики лише всередині мережі, порт назовні не відкриваємо
     depends_on:
       api:
@@ -132,6 +137,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  llm-local:
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    profiles: ["llm-local"]
+    entrypoint: ["sh", "/usr/local/bin/llm-local.sh"]
+    environment:
+      LLM_LOCAL_MODEL: ${LLM_LOCAL_MODEL:-qwen3:1.7b}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+    volumes:
+      - ./llm-local.sh:/usr/local/bin/llm-local.sh:ro
+      - llmdata:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show $${LLM_LOCAL_MODEL} >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
     logging: *logging
     restart: unless-stopped
 
@@ -225,3 +249,4 @@ volumes:
   promdata:
   amdata:
   grafanadata:
+  llmdata:
