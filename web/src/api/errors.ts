@@ -18,8 +18,9 @@ export function errorText(err: unknown): string {
     case "unauthorized":
       return msg.includes("invalid email or password") ? t("errors.invalidCredentials") : t("errors.sessionExpired");
     case "forbidden":
-      return t("errors.forbidden");
+      return msg.includes("only friends") ? t("errors.petPrivate") : t("errors.forbidden");
     case "not_found":
+      if (msg.includes("not blocked")) return t("errors.notFound");
       if (msg.includes("friend request")) return t("errors.requestGone");
       return msg.includes("player") || msg.includes("user") ? t("errors.playerNotFound") : t("errors.notFound");
     case "conflict":
@@ -34,6 +35,7 @@ export function errorText(err: unknown): string {
       return t("errors.generic");
     case "invalid":
       if (msg.includes("reset link")) return t("errors.resetInvalid");
+      if (msg.includes("block yourself")) return t("errors.selfBlock");
       if (msg.includes("yourself")) return t("errors.selfRequest");
       if (msg.includes("search query") || msg.includes('parameter "nickname"')) return t("errors.searchTooShort");
       if (msg.includes("password")) return t("errors.badPassword");

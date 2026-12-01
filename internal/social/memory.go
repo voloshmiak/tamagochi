@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 )
 
 type MemoryRepository struct {
@@ -81,6 +82,50 @@ func (r *MemoryRepository) FriendIDs(_ context.Context, user string) ([]string, 
 		case rel.To:
 			ids = append(ids, rel.From)
 		}
+	}
+	return ids, nil
+}
+
+func (r *MemoryRepository) Block(_ context.Context, blocker, blocked string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, rel := range r.relations {
+		if rel.From == blocker && rel.To == blocked || rel.From == blocked && rel.To == blocker {
+			if rel.Status != StatusBlocked {
+				r.relations[i] = Relation{From: blocker, To: blocked, Status: StatusBlocked, CreatedAt: at}
+			}
+			return nil
+		}
+	}
+	r.relations = append(r.relations, Relation{From: blocker, To: blocked, Status: StatusBlocked, CreatedAt: at})
+	return nil
+}
+
+func (r *MemoryRepository) Unblock(_ context.Context, blocker, blocked string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, rel := range r.relations {
+		if rel.From == blocker && rel.To == blocked && rel.Status == StatusBlocked {
+			r.relations = append(r.relations[:i], r.relations[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *MemoryRepository) BlockedIDs(_ context.Context, blocker string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var blocked []Relation
+	for _, rel := range r.relations {
+		if rel.From == blocker && rel.Status == StatusBlocked {
+			blocked = append(blocked, rel)
+		}
+	}
+	sort.Slice(blocked, func(i, j int) bool { return blocked[i].CreatedAt.After(blocked[j].CreatedAt) })
+	ids := make([]string, len(blocked))
+	for i, rel := range blocked {
+		ids[i] = rel.To
 	}
 	return ids, nil
 }

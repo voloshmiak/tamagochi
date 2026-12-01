@@ -86,19 +86,62 @@ func (h *Handler) ListFriends(w http.ResponseWriter, r *http.Request) {
 	for i, f := range friends {
 		item := oapi.Friend{Id: f.ID, Nickname: f.Nickname}
 		if f.Pet != nil {
-			item.Pet = &oapi.FriendPet{
-				Name:       f.Pet.Name,
-				Appearance: f.Pet.Appearance,
-				Stage:      oapi.Stage(f.Pet.Stage),
-				Stats: oapi.Stats{
-					Satiety:     f.Pet.Satiety,
-					Mood:        f.Pet.Mood,
-					Energy:      f.Pet.Energy,
-					Cleanliness: f.Pet.Cleanliness,
-				},
-			}
+			pet := petView(*f.Pet)
+			item.Pet = &pet
 		}
 		out.Friends[i] = item
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func petView(p PetSummary) oapi.FriendPet {
+	return oapi.FriendPet{
+		Name:       p.Name,
+		Appearance: p.Appearance,
+		Stage:      oapi.Stage(p.Stage),
+		Stats: oapi.Stats{
+			Satiety:     p.Satiety,
+			Mood:        p.Mood,
+			Energy:      p.Energy,
+			Cleanliness: p.Cleanliness,
+		},
+	}
+}
+
+func (h *Handler) GetPlayerPet(w http.ResponseWriter, r *http.Request, userId string) {
+	pet, err := h.svc.PlayerPet(r.Context(), httpx.UserID(r.Context()), userId)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, petView(pet))
+}
+
+func (h *Handler) BlockPlayer(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Block(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) UnblockPlayer(w http.ResponseWriter, r *http.Request, userId string) {
+	if err := h.svc.Unblock(r.Context(), httpx.UserID(r.Context()), userId); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) ListBlockedPlayers(w http.ResponseWriter, r *http.Request) {
+	players, err := h.svc.Blocked(r.Context(), httpx.UserID(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out := oapi.PlayerList{Players: make([]oapi.Player, len(players))}
+	for i, p := range players {
+		out.Players[i] = playerView(p)
 	}
 	httpx.JSON(w, http.StatusOK, out)
 }

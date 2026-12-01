@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { useBlock } from "./useBlock";
 
 type Answer = { userId: string; accept: boolean };
 
@@ -19,8 +20,9 @@ export function IncomingRequests() {
         },
     });
 
+    const block = useBlock();
     const list = requests.data?.requests ?? [];
-    if (list.length === 0 && !answer.error) return null;
+    if (list.length === 0 && !answer.error && !block.error) return null;
 
     return (
         <>
@@ -51,10 +53,21 @@ export function IncomingRequests() {
                             >
                                 ✕
                             </button>
+                            <button
+                                type="button"
+                                disabled={block.pending}
+                                onClick={() => block.ask(r.from.id, r.from.nickname)}
+                                aria-label={t("friends.blockName", { name: r.from.nickname })}
+                                title={t("friends.block")}
+                                className="shrink-0 rounded-full px-1.5 text-base hover:bg-blush disabled:opacity-50"
+                            >
+                                🚫
+                            </button>
                         </li>
                     ))}
                 </ul>
                 {answer.error && <p role="alert" className="text-sm font-bold text-coral-deep">{errorText(answer.error)}</p>}
+                {block.error && <p role="alert" className="text-sm font-bold text-coral-deep">{errorText(block.error)}</p>}
             </div>
             <hr className="border-lilac/50" />
         </>
