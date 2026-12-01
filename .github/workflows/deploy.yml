@@ -148,13 +148,13 @@ jobs:
             echo "vars.PUBLIC_URL is not set, skipping"
             exit 0
           fi
-          # Caddy може ще отримувати сертифікат — пробуємо кілька разів
+          # Caddy може ще отримувати сертифікат — пробуємо кілька разів; /readyz перевіряє й PostgreSQL, і Redis
           for i in $(seq 1 12); do
-            if curl -fsS "$PUBLIC_URL/healthz" >/dev/null; then
-              echo "healthz OK"
+            if curl -fsS "$PUBLIC_URL/readyz" >/dev/null; then
+              echo "readyz OK"
               exit 0
             fi
             sleep 10
           done
-          echo "healthz is not answering at $PUBLIC_URL"
+          echo "readyz is not OK at $PUBLIC_URL"
           exit 1

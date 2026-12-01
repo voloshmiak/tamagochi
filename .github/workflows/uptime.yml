@@ -1,0 +1,113 @@
+# Моніторинг доступності (NFR-REL-01): ціль — ≥ 99,5 % на місяць, тобто не більше ~3 год 39 хв простою.
+# Кожні 5 хвилин GitHub Actions ззовні перевіряє сайт. Падіння відкриває issue з міткою `incident`
+# (GitHub надсилає лист тим, кого призначено в ALERT_ASSIGNEES, і всім, хто стежить за репозиторієм),
+# відновлення закриває його з тривалістю простою. З цих issue рахується місячний звіт (availability-report.yml).
+#
+# Налаштування: Settings → Secrets and variables → Actions → Variables
+#   PUBLIC_URL       — адреса сайту, напр. https://20-91-253-172.sslip.io (вже є для деплою)
+#   ALERT_ASSIGNEES  — GitHub-логіни через кому, кому призначати аварії (необов'язково)
+# Розклад працює лише з гілки main.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check availability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe the site
+        id: probe
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$PUBLIC_URL" ]; then
+            echo "::error::vars.PUBLIC_URL is not set"
+            exit 1
+          fi
+          # 3 спроби з паузою 20 с: один збій (перезапуск під час деплою, мережа) ще не аварія
+          for i in 1 2 3; do
+            api=$(curl -s -o ready.json -w '%{http_code}' --max-time 10 "$PUBLIC_URL/readyz" || true)
+            web=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC_URL/" || true)
+            if [ "$api" = "200" ] && [ "$web" = "200" ]; then
+              echo "up=true" >> "$GITHUB_OUTPUT"
+              echo "UP: /readyz $api, / $web"
+              exit 0
+            fi
+            echo "attempt $i: /readyz=$api $(head -c 200 ready.json 2>/dev/null) /=$web"
+            [ "$i" -lt 3 ] && sleep 20
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "detail<<DETAIL_EOF"
+            echo "- \`/readyz\`: HTTP $api $(head -c 300 ready.json 2>/dev/null)"
+            echo "- \`/\` (фронтенд): HTTP $web"
+            echo "DETAIL_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the incident
+        uses: actions/github-script@v7
+        env:
+          UP: ${{ steps.probe.outputs.up }}
+          DETAIL: ${{ steps.probe.outputs.detail }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          ASSIGNEES: ${{ vars.ALERT_ASSIGNEES }}
+        with:
+          script: |
+            const label = "incident";
+            const { owner, repo } = context.repo;
+            const up = process.env.UP === "true";
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: label, state: "open" });
+
+            if (up) {
+              for (const issue of open) {
+                const minutes = Math.max(1, Math.round((Date.now() - new Date(issue.created_at)) / 60000));
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: issue.number,
+                  body: `✅ Сервіс знову доступний (${new Date().toISOString()}). Простій ≈ ${minutes} хв.\n\nПеревірка: ${runUrl}`,
+                });
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed" });
+                core.info(`incident #${issue.number} closed after ${minutes} min`);
+              }
+              return;
+            }
+
+            if (open.length > 0) {
+              core.info(`still down, incident #${open[0].number} is already open`);
+              return;
+            }
+            try {
+              await github.rest.issues.createLabel({ owner, repo, name: label, color: "d73a4a", description: "Сервіс недоступний (NFR-REL-01)" });
+            } catch (e) {
+              if (e.status !== 422) throw e; // мітка вже є
+            }
+            const assignees = (process.env.ASSIGNEES || "").split(",").map((s) => s.trim()).filter(Boolean);
+            const issue = await github.rest.issues.create({
+              owner, repo, labels: [label], assignees,
+              title: `🔴 Сервіс недоступний: ${process.env.PUBLIC_URL}`,
+              body: [
+                `Моніторинг (NFR-REL-01) не отримав відповіді 200 після 3 спроб.`,
+                ``,
+                process.env.DETAIL,
+                ``,
+                `Перевірка: ${runUrl}`,
+                ``,
+                `Що зробити: \`ssh azureuser@<IP>\` → \`sudo bash -c 'cd /opt/tamagochi && docker compose ps'\` і \`docker compose logs --tail 100 api\`.`,
+                `Issue закриється сам, щойно сайт знову відповідатиме.`,
+              ].join("\n"),
+            });
+            // червоний запуск — ще один сигнал: GitHub надсилає лист про невдалий scheduled workflow
+            core.setFailed(`service is down, incident #${issue.data.number}`);

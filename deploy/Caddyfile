@@ -15,7 +15,7 @@
 
 	encode gzip
 
-	@backend path /api/* /healthz
+	@backend path /api/* /healthz /readyz
 	handle @backend {
 		reverse_proxy {
 			dynamic a api 8080 {

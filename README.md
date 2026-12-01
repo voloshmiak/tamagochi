@@ -320,6 +320,7 @@ go run ./cmd/api                    # міграції застосуються 
 | FR-AUTH-04 Скидання пароля за посиланням з листа | Див. розділ нижче | `go test ./internal/auth -run Reset`; сценарій через Mailpit |
 | FR-SOC-05 Приватність улюбленця й блокування гравців | Див. розділ нижче | `go test ./internal/social`; недруг отримує 403 на `GET /players/{id}/pet` |
 | FR-AUTH-05 Зміна нікнейма й аватара, видалення облікового запису | Див. розділ нижче | `go test ./internal/auth -run 'Profile\|Nickname\|Avatar\|Delete'`; «Профіль» у щоденнику |
+| NFR-REL-01 Доступність ≥ 99,5 % на місяць | Див. розділ «Моніторинг доступності» в «Деплої» | Actions → Uptime; issue з міткою `incident`; щомісячний звіт |
 | NFR-USA-04 Контрастність WCAG 2.1 AA, `prefers-reduced-motion` | Див. розділ «Доступність» | `npm run contrast` (у CI); емуляція в DevTools |
 | NFR-REL-02 Щоденний бекап PostgreSQL | Див. розділ «Бекапи БД» у «Деплої» | `docker compose ps backup`; `restore.sh` |
 
@@ -457,6 +458,25 @@ sudo bash -c "cd /opt/tamagochi && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/' .en
 ```
 
 Без SMTP посилання підтвердження email і скидання пароля пишуться в лог `api`: `sudo bash -c 'cd /opt/tamagochi && docker compose logs api' | grep -iE 'verification|password reset'`.
+
+### Моніторинг доступності (NFR-REL-01)
+
+Ціль — **≥ 99,5 % на місяць**, тобто не більше ≈ 3 год 39 хв простою за 30-денний місяць (≈ 216 хв).
+
+| Що | Як |
+|---|---|
+| Що вважається «доступно» | `GET /readyz` відповідає 200 (API живий **і** PostgreSQL та Redis відповідають за 2 с) і головна сторінка `/` віддається 200. `/healthz` лишається простою перевіркою «процес живий» для healthcheck контейнера, щоб збій БД не перезапускав API по колу |
+| Хто перевіряє | [.github/workflows/uptime.yml](.github/workflows/uptime.yml) — кожні 5 хв **ззовні** (з серверів GitHub), тож видно й падіння всієї VM, мережі чи сертифіката. Аварія фіксується лише після 3 невдалих спроб з інтервалом 20 с, тож рестарт контейнера під час деплою не дає хибної тривоги |
+| Алерт | відкривається issue `🔴 Сервіс недоступний` з міткою `incident`, деталями (`/readyz`: яка залежність впала) і підказкою, що робити; призначається на `ALERT_ASSIGNEES`, GitHub надсилає лист їм і всім, хто стежить за репозиторієм (Watch → All Activity), плюс лист про червоний scheduled-запуск. Поки аварія триває, нові issue не створюються |
+| Відновлення | наступна успішна перевірка коментує «✅ Сервіс знову доступний, простій ≈ N хв» і закриває issue |
+| Звіт | [.github/workflows/availability-report.yml](.github/workflows/availability-report.yml) 1-го числа рахує доступність за минулий місяць з тривалості issue `incident` і публікує закритий issue `📊 Доступність за YYYY-MM: 99.xx % ✅/❌` (червоний запуск, якщо < 99,5 %). Вручну: Actions → Availability report → Run workflow, поле `month` (напр. `2026-12`) |
+| Деплой | крок Smoke test після деплою теж перевіряє `/readyz`, тож реліз зі зламаним підключенням до БД одразу червоний |
+
+Налаштування (один раз): Settings → Secrets and variables → Actions → **Variables**: `PUBLIC_URL` (уже є для деплою) і `ALERT_ASSIGNEES` — GitHub-логіни через кому. Розклад GitHub запускає лише з гілки `main`.
+
+Як перевірити алерт: на сервері `sudo bash -c 'cd /opt/tamagochi && docker compose stop redis'` → `curl -s $PUBLIC_URL/readyz` дає 503 `{"checks":{"redis":"fail",…}}` → Actions → Uptime → Run workflow: з'являється issue `incident` → `docker compose start redis` → ще раз Run workflow: issue закривається з тривалістю простою.
+
+Що тримає доступність: `restart: unless-stopped` для всіх контейнерів, healthcheck-и й `docker compose up --wait` під час деплою (реліз, що не піднявся, не замінює робочий без сигналу), автоматичні оновлення безпеки Ubuntu, щоденні бекапи (нижче). Обмеження: точність — 5 хв (GitHub може запускати розклад із запізненням); один вузол без резерву, тож простій VM Azure повністю йде в бюджет 0,5 %.
 
 ### Бекапи БД (NFR-REL-02)
 

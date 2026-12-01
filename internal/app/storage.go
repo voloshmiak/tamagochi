@@ -35,6 +35,8 @@ type storage struct {
 	broker        realtime.Broker
 	tx            tx.Manager
 	redis         redis.UniversalClient
+	// checks — перевірки залежностей для /readyz (NFR-REL-01)
+	checks []HealthCheck
 }
 
 type closerSink interface {
@@ -69,6 +71,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 			}
 		}
 		st = postgresStorage(pool)
+		st.checks = append(st.checks, HealthCheck{Name: "postgres", Check: pool.Ping})
 	}
 
 	if cfg.RedisURL == "" {
@@ -84,6 +87,9 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 	}
 	sink.addCloser(client.Close)
 	st.redis = client
+	st.checks = append(st.checks, HealthCheck{Name: "redis", Check: func(ctx context.Context) error {
+		return client.Ping(ctx).Err()
+	}})
 	st.refresh = auth.RedisRefreshStore{Client: client, Clock: c}
 	st.counter = ratelimit.Redis{Client: client}
 	st.broker = realtime.RedisBroker{Client: client}
