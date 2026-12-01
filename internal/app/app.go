@@ -103,6 +103,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Publisher: petPublisher{broker: st.broker, rules: rules},
 	})
 	notifySvc := newNotifyService(cfg, st, c)
+	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, notifier, c)
 	hub := realtime.NewHub(st.broker)
 	a.addCloser(func() error { hub.Close(); return nil })
 
