@@ -53,6 +53,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      API_METRICS_ADDR: ":9091"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,6 +81,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
       METRICS_ADDR: ":9090"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@tamagochi.local}
@@ -124,6 +127,61 @@ services:
       - "${MAILPIT_UI_PORT:-8025}:8025"
     restart: unless-stopped
 
+  # --- Моніторинг (NFR-MNT-05): Prometheus збирає метрики, Alertmanager шле алерти, Grafana показує дашборди ---
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9092}:9090"
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    entrypoint: ["sh", "/etc/alertmanager/alertmanager.sh"]
+    environment:
+      # локально алерти приходять листом у Mailpit (http://localhost:8025)
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-team@tamagochi.local}
+      ALERT_SMTP_ADDR: ${ALERT_SMTP_ADDR:-mailpit:1025}
+      ALERT_SMTP_REQUIRE_TLS: ${ALERT_SMTP_REQUIRE_TLS:-false}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./deploy/monitoring/alertmanager.sh:/etc/alertmanager/alertmanager.sh:ro
+      - amdata:/alertmanager
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    depends_on:
+      - mailpit
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # локально дашборди відкриваються без входу (лише перегляд)
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/api.json
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
   ready:
     image: alpine:3.20
     command:
@@ -134,11 +192,17 @@ services:
         echo "  Застосунок готовий: $${PUBLIC_URL}"
         echo "  Листи (Mailpit):    http://localhost:$${MAILPIT_UI_PORT}"
         echo "  Метрики pet-engine: http://localhost:$${PET_ENGINE_METRICS_PORT}/metrics"
+        echo "  Grafana:            http://localhost:$${GRAFANA_PORT}  (admin / пароль з GRAFANA_ADMIN_PASSWORD, типово admin)"
+        echo "  Prometheus:         http://localhost:$${PROMETHEUS_PORT}/alerts"
+        echo "  Alertmanager:       http://localhost:$${ALERTMANAGER_PORT}"
         echo ""
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-https://localhost:8443}
       MAILPIT_UI_PORT: ${MAILPIT_UI_PORT:-8025}
       PET_ENGINE_METRICS_PORT: ${PET_ENGINE_METRICS_PORT:-9090}
+      GRAFANA_PORT: ${GRAFANA_PORT:-3000}
+      PROMETHEUS_PORT: ${PROMETHEUS_PORT:-9092}
+      ALERTMANAGER_PORT: ${ALERTMANAGER_PORT:-9093}
     depends_on:
       caddy:
         condition: service_healthy
@@ -151,3 +215,6 @@ volumes:
   redisdata:
   caddy_data:
   caddy_config:
+  promdata:
+  amdata:
+  grafanadata:
