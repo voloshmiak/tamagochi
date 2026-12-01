@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
@@ -101,6 +102,8 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		Publisher: petPublisher{broker: st.broker, rules: rules},
 	})
 	notifySvc := newNotifyService(cfg, st, c)
+	hub := realtime.NewHub(st.broker)
+	a.addCloser(func() error { hub.Close(); return nil })
 
 	if mem, ok := q.(*queue.Memory); ok {
 		engine.New(engine.Deps{
@@ -117,10 +120,21 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		PetsHandler:   pets.NewHandler(petSvc, c),
 		NotifyHandler: notify.NewHandler(notifySvc),
 	}, RouterOptions{
-		Counter: st.counter,
-		Limit:   ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
-		Origins: []string{cfg.PublicURL},
+		Counter:  st.counter,
+		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
+		Origins:  []string{cfg.PublicURL},
+		Realtime: realtime.NewHandler(hub, realtime.OwnerOnly{}, wsOrigins(cfg.PublicURL)),
 	})
+}
+
+// wsOrigins повертає хост публічної адреси (наприклад, localhost:8443),
+// з якого браузеру дозволено відкривати WebSocket.
+func wsOrigins(publicURL string) []string {
+	u, err := url.Parse(publicURL)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	return []string{u.Host}
 }
 
 func (a *App) queue(st storage) queue.Enqueuer {
@@ -200,9 +214,10 @@ type (
 var _ oapi.ServerInterface = Server{}
 
 type RouterOptions struct {
-	Counter ratelimit.Counter
-	Limit   ratelimit.Limit
-	Origins []string
+	Counter  ratelimit.Counter
+	Limit    ratelimit.Limit
+	Origins  []string
+	Realtime http.Handler
 }
 
 func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOptions) (http.Handler, error) {
@@ -225,6 +240,16 @@ func Router(tokens httpx.TokenVerifier, srv oapi.ServerInterface, o RouterOption
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusMethodNotAllowed, httpx.ErrorBody{Error: "method_not_allowed", Message: r.Method + " is not allowed here"})
 	})
+
+	// WebSocket не описується в OpenAPI, тому реєструється окремо,
+	// але проходить ту саму перевірку токена і rate limit, що й REST
+	if o.Realtime != nil {
+		notPublic := func(*http.Request) bool { return false }
+		r.With(
+			httpx.Authenticate(tokens, notPublic),
+			httpx.RateLimit(httpx.RateLimitOptions{Counter: o.Counter, Limit: o.Limit}),
+		).Get(BasePath+"/ws", o.Realtime.ServeHTTP)
+	}
 
 	return oapi.HandlerWithOptions(srv, oapi.ChiServerOptions{
 		BaseURL:    BasePath,
