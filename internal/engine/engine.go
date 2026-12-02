@@ -140,11 +140,18 @@ func (e *Engine) replica(ctx context.Context, t queue.Task) error {
 	if err := decode(t, &p); err != nil {
 		return err
 	}
+	pet, err := e.d.Pets.ByOwner(ctx, p.OwnerID)
+	if errors.Is(err, pets.ErrPetNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	lang := ""
 	if prefs, err := e.d.Notify.Preferences(ctx, p.OwnerID); err == nil {
 		lang = prefs.Lang
 	}
-	res, err := e.d.Replica.Reply(ctx, replica.Request{UserID: p.OwnerID, PetName: p.PetName, Reaction: p.Reaction, Lang: lang})
+	res, err := e.d.Replica.Reply(ctx, replica.Request{UserID: p.OwnerID, PetName: pet.Name, Reaction: p.Reaction, Lang: lang})
 	if err != nil {
 		slog.WarnContext(ctx, "replica not generated", "owner", p.OwnerID, "event", p.Reaction.Event, "err", err)
 		return nil

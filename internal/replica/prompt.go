@@ -92,13 +92,23 @@ var phrasebooks = map[string]phrasebook{
 	},
 }
 
-func BuildPrompt(req Request) Prompt {
-	pb := phrasebooks[NormalizeLang(req.Lang)]
-	r := req.Reaction
+type PromptInput struct {
+	PetName  string
+	Lang     string
+	Reaction brain.Reaction
+}
+
+func PromptInputOf(req Request) PromptInput {
+	return PromptInput{PetName: req.PetName, Lang: req.Lang, Reaction: req.Reaction}
+}
+
+func BuildPrompt(in PromptInput) Prompt {
+	pb := phrasebooks[NormalizeLang(in.Lang)]
+	r := in.Reaction
 	return Prompt{
 		System: pb.system,
 		User: fmt.Sprintf(pb.user,
-			req.PetName,
+			in.PetName,
 			pb.events[r.Event],
 			pb.emotions[r.Emotion],
 			pb.traits[r.Trait],

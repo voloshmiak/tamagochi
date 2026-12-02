@@ -29,7 +29,6 @@ type NotifyPayload struct {
 
 type ReplicaPayload struct {
 	OwnerID     string         `json:"ownerId"`
-	PetName     string         `json:"petName"`
 	Reaction    brain.Reaction `json:"reaction"`
 	RequestedAt time.Time      `json:"requestedAt"`
 }
