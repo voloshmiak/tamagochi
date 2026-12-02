@@ -22,7 +22,7 @@ const usage = `usage: pet-engine [command]
 commands:
   (none)  run the background worker
   ping    enqueue a test task and exit
-  llm     send a test prompt to the configured LLM provider and print the reply
+  llm     ask the configured LLM provider for a sample pet line (llm en for English)
   vapid   print a new VAPID key pair for web push`
 
 func main() {
@@ -63,11 +63,15 @@ func run(args []string) error {
 		slog.Info("ping task enqueued")
 		return nil
 	case "llm":
-		c, err := app.CheckLLM(ctx, cfg, "You are a small virtual pet. Answer with one short friendly sentence.", "Say hello to your owner.")
+		lang := ""
+		if len(args) > 1 {
+			lang = args[1]
+		}
+		res, err := app.CheckLLM(ctx, cfg, lang)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("provider=%s input_tokens=%d output_tokens=%d\n%s\n", cfg.LLM.Provider, c.InputTokens, c.OutputTokens, c.Text)
+		fmt.Printf("provider=%s source=%s\n%s\n", cfg.LLM.Provider, res.Source, res.Text)
 		return nil
 	default:
 		fmt.Fprintln(os.Stderr, usage)
