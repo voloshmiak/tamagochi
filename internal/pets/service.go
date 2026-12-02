@@ -203,6 +203,17 @@ func (s *Service) afterSave(ctx context.Context, pet *Pet) {
 	})
 }
 
+func (s *Service) CheckItems(ctx context.Context, owner string, items map[string]int) error {
+	if err := s.d.Catalog.Validate(items); err != nil {
+		return err
+	}
+	inv, err := s.d.Inventory.Get(ctx, owner)
+	if err != nil {
+		return err
+	}
+	return inv.Clone().Take(items)
+}
+
 func (s *Service) ReserveItems(ctx context.Context, owner string, items map[string]int) error {
 	if err := s.d.Catalog.Validate(items); err != nil {
 		return err
@@ -251,6 +262,9 @@ func (s *Service) ExchangeItems(ctx context.Context, from, to string, give, want
 				return err
 			}
 			invs[owner] = inv
+		}
+		if err := invs[from].Take(give); err != nil {
+			return err
 		}
 		if err := invs[to].Take(want); err != nil {
 			return err

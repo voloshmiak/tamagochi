@@ -23,6 +23,7 @@ type IdempotencyStore interface {
 }
 
 type InventoryPort interface {
+	CheckItems(ctx context.Context, owner string, items map[string]int) error
 	ReserveItems(ctx context.Context, owner string, items map[string]int) error
 	ReleaseItems(ctx context.Context, owner string, items map[string]int) error
 	ExchangeItems(ctx context.Context, from, to string, give, want map[string]int) error

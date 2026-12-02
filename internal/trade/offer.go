@@ -24,6 +24,8 @@ const OfferTTL = 24 * time.Hour
 var (
 	ErrOfferNotFound     = fmt.Errorf("%w: trade offer", apperr.ErrNotFound)
 	ErrInvalidTransition = fmt.Errorf("%w: offer is already closed", apperr.ErrConflict)
+	ErrUnknownItem       = fmt.Errorf("%w: unknown item in offer", apperr.ErrInvalid)
+	ErrItemsUnavailable  = fmt.Errorf("%w: not enough items for the trade", apperr.ErrConflict)
 )
 
 type Offer struct {
