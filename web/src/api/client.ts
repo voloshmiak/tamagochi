@@ -19,6 +19,8 @@ export type FriendList = components["schemas"]["FriendList"];
 export type Leaderboard = components["schemas"]["Leaderboard"];
 export type LeaderboardEntry = components["schemas"]["LeaderboardEntry"];
 export type FriendsLeaderboard = components["schemas"]["FriendsLeaderboard"];
+export type TradeOffer = components["schemas"]["TradeOffer"];
+export type NewTradeOffer = components["schemas"]["NewTradeOffer"];
 
 export class ApiError extends Error {
   constructor(
@@ -103,6 +105,7 @@ export const api = {
   unblockPlayer: (userId: string) => unwrap(http.DELETE("/players/{userId}/block", { params: { path: { userId } } })),
   globalLeaderboard: () => unwrap(http.GET("/leaderboard/global")),
   friendsLeaderboard: () => unwrap(http.GET("/leaderboard/friends")),
+  createTrade: (body: NewTradeOffer) => unwrap(http.POST("/trades", { body })),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;

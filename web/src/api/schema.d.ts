@@ -533,6 +533,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer a friend a trade of items (FR-TR-01)
+         * @description The offer starts as `pending` and closes on its own after 24 hours. Both players must be friends (403 otherwise), every item must exist in the catalog, the initiator must own the items in `give` and the recipient the items in `want` (409 otherwise).
+         */
+        post: operations["createTradeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -749,6 +769,33 @@ export interface components {
         FriendsLeaderboard: {
             entries: components["schemas"]["LeaderboardEntry"][];
             me: components["schemas"]["LeaderboardEntry"];
+        };
+        /** @enum {string} */
+        TradeStatus: "pending" | "completed" | "failed" | "declined" | "cancelled" | "expired";
+        TradeParty: {
+            id: string;
+            /** @description Empty when the player has deleted the account */
+            nickname: string;
+        };
+        NewTradeOffer: {
+            toUserId: string;
+            give: components["schemas"]["ItemCounts"];
+            want: components["schemas"]["ItemCounts"];
+        };
+        TradeOffer: {
+            id: string;
+            from: components["schemas"]["TradeParty"];
+            to: components["schemas"]["TradeParty"];
+            give: components["schemas"]["ItemCounts"];
+            want: components["schemas"]["ItemCounts"];
+            status: components["schemas"]["TradeStatus"];
+            failReason?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            closedAt?: string;
         };
     };
     responses: {
@@ -1595,6 +1642,34 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    createTradeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTradeOffer"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeOffer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

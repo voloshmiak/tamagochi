@@ -19,6 +19,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/platform/tx"
 	"github.com/voloshmiak/tamagochi/internal/realtime"
 	"github.com/voloshmiak/tamagochi/internal/social"
+	"github.com/voloshmiak/tamagochi/internal/trade"
 )
 
 type storage struct {
@@ -32,6 +33,7 @@ type storage struct {
 	subscriptions notify.SubscriptionStore
 	preferences   notify.PreferenceStore
 	friendships   social.Repository
+	offers        trade.OfferRepository
 	scores        leaderboard.Store
 	counter       ratelimit.Counter
 	broker        realtime.Broker
@@ -60,6 +62,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 		st.subscriptions = notify.NewMemorySubscriptions()
 		st.preferences = notify.NewMemoryPreferences()
 		st.friendships = social.NewMemoryRepository()
+		st.offers = trade.NewMemoryOfferRepository()
 		st.tx = &tx.Local{}
 	} else {
 		pool, err := pg.Open(ctx, cfg.DatabaseURL)
@@ -124,6 +127,7 @@ func postgresStorage(pool *pgxpool.Pool) storage {
 		subscriptions: notify.PgSubscriptions{Pool: pool},
 		preferences:   notify.PgPreferences{Pool: pool},
 		friendships:   social.PgRepository{Pool: pool},
+		offers:        trade.PgOfferRepository{Pool: pool},
 		tx:            pg.TxManager{Pool: pool},
 	}
 }
