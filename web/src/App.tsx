@@ -62,7 +62,7 @@ export function App() {
     <div className="flex min-h-dvh flex-col">
       <MusicPlayer />
       <OfflineBanner />
-      <Header user={me.data} hasPet={hasPet} onLogout={() => logout.mutate()} />
+      <Header user={me.data ?? undefined} hasPet={hasPet} onLogout={() => logout.mutate()} />
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6">
         <Suspense fallback={null}>
         {resetToken ? (

@@ -69,6 +69,11 @@ async function unwrap<T>(req: Promise<{ data?: T; error?: unknown; response: Res
   return data as T;
 }
 
+const nullOn = (status: number) => (err: unknown) => {
+  if (err instanceof ApiError && err.status === status) return null;
+  throw err;
+};
+
 export const api = {
   register: (email: string, password: string, nickname: string) =>
     unwrap(http.POST("/auth/register", { body: { email, password, nickname } })),
@@ -77,10 +82,10 @@ export const api = {
   resetPassword: (token: string, password: string) =>
     unwrap(http.POST("/auth/password/reset", { body: { token, password } })),
   logout: () => unwrap(http.POST("/auth/logout")),
-  me: () => unwrap(http.GET("/me")),
+  me: () => unwrap(http.GET("/me")).catch(nullOn(401)),
   updateMe: (body: UpdateProfile) => unwrap(http.PATCH("/me", { body })),
   deleteMe: (nickname: string) => unwrap(http.DELETE("/me", { body: { nickname } })),
-  myPet: () => unwrap(http.GET("/pets/me")),
+  myPet: () => unwrap(http.GET("/pets/me")).catch(nullOn(404)),
   createPet: (name: string, appearance: string) => unwrap(http.POST("/pets", { body: { name, appearance } })),
   act: (action: Action) => unwrap(http.POST("/pets/me/actions", { body: { action } })),
   inventory: () => unwrap(http.GET("/inventory")),
