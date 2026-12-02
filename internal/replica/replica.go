@@ -94,10 +94,14 @@ func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return s.fallback(ctx, req, fromCache, variants, err), nil
 	}
-	if s.d.Cache != nil {
-		s.d.Cache.Add(ctx, key, hideName(c.Text, req.PetName))
+	text, err := Validate(c.Text, req.Lang, req.PetName)
+	if err != nil {
+		return s.template(ctx, req, err), nil
 	}
-	return Result{Text: c.Text, Source: SourceLLM}, nil
+	if s.d.Cache != nil {
+		s.d.Cache.Add(ctx, key, hideName(text, req.PetName))
+	}
+	return Result{Text: text, Source: SourceLLM}, nil
 }
 
 func (s *Service) fallback(ctx context.Context, req Request, fromCache Result, variants int, reason error) Result {
@@ -105,6 +109,10 @@ func (s *Service) fallback(ctx context.Context, req Request, fromCache Result, v
 		slog.InfoContext(ctx, "replica from cache instead of llm", "event", req.Reaction.Event, "reason", reason)
 		return fromCache
 	}
+	return s.template(ctx, req, reason)
+}
+
+func (s *Service) template(ctx context.Context, req Request, reason error) Result {
 	slog.InfoContext(ctx, "replica from template instead of llm", "event", req.Reaction.Event, "reason", reason)
 	return Result{Text: s.d.Templates.Pick(req), Source: SourceTemplate}
 }
