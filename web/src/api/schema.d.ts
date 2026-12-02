@@ -540,13 +540,68 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Your open trade offers, sent and received, newest first (FR-TR-02) */
+        get: operations["listActiveTradeOffers"];
         put?: never;
         /**
          * Offer a friend a trade of items (FR-TR-01)
          * @description The offer starts as `pending` and closes on its own after 24 hours. Both players must be friends (403 otherwise), every item must exist in the catalog, the initiator must own the items in `give` and the recipient the items in `want` (409 otherwise).
          */
         post: operations["createTradeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{offerId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a trade offer sent to you; the items change hands at once (FR-TR-02)
+         * @description Only the recipient can accept (403). A closed offer answers 409; an offer older than 24 hours is closed as `expired` and answers 409.
+         */
+        post: operations["acceptTradeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{offerId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a trade offer sent to you (FR-TR-02) */
+        post: operations["declineTradeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{offerId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a trade offer you sent (FR-TR-02) */
+        post: operations["cancelTradeOffer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -797,6 +852,9 @@ export interface components {
             /** Format: date-time */
             closedAt?: string;
         };
+        TradeOfferList: {
+            offers: components["schemas"]["TradeOffer"][];
+        };
     };
     responses: {
         /** @description Error */
@@ -821,6 +879,7 @@ export interface components {
         };
     };
     parameters: {
+        OfferId: string;
         Provider: components["schemas"]["AuthProvider"];
     };
     requestBodies: never;
@@ -1644,6 +1703,27 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    listActiveTradeOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeOfferList"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     createTradeOffer: {
         parameters: {
             query?: never;
@@ -1669,6 +1749,84 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    acceptTradeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: components["parameters"]["OfferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeOffer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    declineTradeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: components["parameters"]["OfferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeOffer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelTradeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: components["parameters"]["OfferId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeOffer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };

@@ -29,8 +29,13 @@ func (n UserNicknames) Nickname(ctx context.Context, userID string) (string, err
 	return u.Nickname, err
 }
 
+type TradeExpirer interface {
+	ExpireDue(ctx context.Context) (int, error)
+}
+
 type Deps struct {
 	Pets    pets.PetRepository
+	Trades  TradeExpirer
 	Notify  *notify.Service
 	Queue   queue.Enqueuer
 	Users   Nicknames
@@ -56,6 +61,9 @@ func (e *Engine) Register(r queue.Registrar) {
 	r.Handle(queue.TaskPing, e.ping)
 	r.Handle(queue.TaskLowStat, e.lowStat)
 	r.Handle(queue.TaskNotify, e.notify)
+	if e.d.Trades != nil {
+		r.Handle(queue.TaskTradeExpire, e.tradeExpire)
+	}
 	if e.d.Replica != nil && e.d.Broker != nil {
 		r.Handle(queue.TaskReplica, e.replica)
 	}
@@ -104,6 +112,19 @@ func (e *Engine) lowStat(ctx context.Context, t queue.Task) error {
 
 func sameVersion(a, b time.Time) bool {
 	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
+}
+
+func (e *Engine) tradeExpire(ctx context.Context, t queue.Task) error {
+	var p TradeExpirePayload
+	if err := decode(t, &p); err != nil {
+		return err
+	}
+	n, err := e.d.Trades.ExpireDue(ctx)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "trade offers expired", "offer", p.OfferID, "closed", n)
+	return nil
 }
 
 func (e *Engine) notify(ctx context.Context, t queue.Task) error {

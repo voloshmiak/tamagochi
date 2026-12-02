@@ -13,10 +13,11 @@ const (
 )
 
 const (
-	TaskPing    = "system:ping"
-	TaskReplica = "replica:generate"
-	TaskLowStat = "pet:low-stat-check"
-	TaskNotify  = "notify:send"
+	TaskPing        = "system:ping"
+	TaskReplica     = "replica:generate"
+	TaskLowStat     = "pet:low-stat-check"
+	TaskNotify      = "notify:send"
+	TaskTradeExpire = "trade:expire"
 )
 
 type Task struct {

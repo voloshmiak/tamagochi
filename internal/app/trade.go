@@ -6,9 +6,23 @@ import (
 	"fmt"
 
 	"github.com/voloshmiak/tamagochi/internal/auth"
+	"github.com/voloshmiak/tamagochi/internal/engine"
 	"github.com/voloshmiak/tamagochi/internal/pets"
+	"github.com/voloshmiak/tamagochi/internal/platform/clock"
 	"github.com/voloshmiak/tamagochi/internal/trade"
 )
+
+func newTradeService(st storage, petSvc *pets.Service, friends trade.FriendChecker, n engine.Notifier, c clock.Clock) *trade.Service {
+	return trade.NewService(trade.Deps{
+		Offers:    st.offers,
+		Inventory: tradeInventory{pets: petSvc},
+		Friends:   friends,
+		Notifier:  n,
+		Expiry:    n,
+		Tx:        st.tx,
+		Clock:     c,
+	})
+}
 
 type tradeInventory struct {
 	pets *pets.Service

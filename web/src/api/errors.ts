@@ -19,15 +19,19 @@ export function errorText(err: unknown): string {
       return msg.includes("invalid email or password") ? t("errors.invalidCredentials") : t("errors.sessionExpired");
     case "forbidden":
       if (msg.includes("trade with friends")) return t("errors.notFriends");
+      if (msg.includes("only the recipient") || msg.includes("only the initiator")) return t("errors.notYourOffer");
       return msg.includes("only friends") ? t("errors.petPrivate") : t("errors.forbidden");
     case "not_found":
       if (msg.includes("not blocked")) return t("errors.notFound");
       if (msg.includes("friend request")) return t("errors.requestGone");
+      if (msg.includes("trade offer")) return t("errors.tradeClosed");
       return msg.includes("player") || msg.includes("user") ? t("errors.playerNotFound") : t("errors.notFound");
     case "conflict":
       if (msg.includes("email already")) return t("errors.emailTaken");
       if (msg.includes("nickname already")) return t("errors.nicknameTaken");
       if (msg.includes("already has a pet")) return t("errors.petExists");
+      if (msg.includes("offer has expired")) return t("errors.tradeExpired");
+      if (msg.includes("offer is already closed")) return t("errors.tradeClosed");
       if (msg.includes("not enough items")) return t("errors.notEnoughItems");
       if (msg.includes("no item")) return t("errors.noItem");
       if (msg.includes("already sent you")) return t("errors.incomingRequest");

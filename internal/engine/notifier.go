@@ -21,6 +21,7 @@ type Notifier struct {
 var (
 	_ social.Notifier       = Notifier{}
 	_ trade.Notifier        = Notifier{}
+	_ trade.ExpiryScheduler = Notifier{}
 	_ pets.LowStatScheduler = Notifier{}
 	_ pets.ReplicaRequester = Notifier{}
 )
@@ -41,6 +42,10 @@ func (n Notifier) TradeChanged(ctx context.Context, userID string, o *trade.Offe
 		OfferID:    o.ID,
 		Status:     string(o.Status),
 	}))
+}
+
+func (n Notifier) ScheduleTradeExpiry(ctx context.Context, offerID string, at time.Time) {
+	n.afterCommit(ctx, TradeExpireTask(offerID, at))
 }
 
 func (n Notifier) ScheduleLowStatCheck(ctx context.Context, ownerID string, version, at time.Time) error {

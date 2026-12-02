@@ -121,13 +121,14 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 	})
 	notifySvc := newNotifyService(cfg, st, c)
 	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, petDirectory{pets: petSvc}, notifier, c)
-	tradeSvc := trade.NewService(st.offers, nil, tradeInventory{pets: petSvc}, socialSvc, notifier, st.tx, c)
+	tradeSvc := newTradeService(st, petSvc, socialSvc, notifier, c)
 	hub := realtime.NewHub(st.broker)
 	a.addCloser(func() error { hub.Close(); return nil })
 
 	if mem, ok := q.(*queue.Memory); ok {
 		engine.New(engine.Deps{
 			Pets:    st.pets,
+			Trades:  tradeSvc,
 			Notify:  notifySvc,
 			Queue:   mem,
 			Users:   engine.UserNicknames{Users: st.users},
