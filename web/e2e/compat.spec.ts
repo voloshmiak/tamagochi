@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { petName, register, stat, watchErrors } from "./helpers";
+import { expect, test, petName, register, stat, watchErrors } from "./helpers";
 
 test("register, create a pet and take care of it", async ({ page }, info) => {
   const errors = watchErrors(page);
