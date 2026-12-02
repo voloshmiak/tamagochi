@@ -9,6 +9,7 @@ import { useOnline } from "../offline/offline";
 import { useUI, today } from "../../store/ui";
 import { errorText } from "../../api/errors";
 import { DEMO } from "./demo";
+import { useReplica } from "./replica";
 
 const STAT_STYLE: Record<keyof Stats, { icon: string; bar: string }> = {
   satiety: { icon: "🍓", bar: "bg-coral" },
@@ -49,6 +50,7 @@ export function HomePage() {
   const online = useOnline();
   const progressQuest = useUI((s) => s.progressQuest);
   const [anim, setAnim] = useState<Anim>();
+  const replica = useReplica();
   const animTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(animTimer.current), []);
   const pet = useQuery({
@@ -87,7 +89,7 @@ export function HomePage() {
         <Room
           pet={pet.data}
           anim={anim}
-          bubble={t(`pet.behavior.${pet.data.behavior}`, { name: pet.data.name, defaultValue: t("pet.idle", { name: pet.data.name }) })}
+          bubble={replica?.text ?? t(`pet.behavior.${pet.data.behavior}`, { name: pet.data.name, defaultValue: t("pet.idle", { name: pet.data.name }) })}
         />
         <div className="flex flex-wrap justify-center gap-2 rounded-3xl bg-white p-2 shadow-[0_8px_24px_-12px_rgba(106,72,201,.25)] sm:rounded-full">
           {ACTION_STYLE.map(({ action, icon, cls }) => {
@@ -215,7 +217,7 @@ function Room({ pet, bubble, anim }: { pet: Pet; bubble?: string; anim?: Anim })
       <div className="absolute inset-x-0 bottom-0 h-[34%] bg-[#e9cba9]" />
       <div aria-hidden className="absolute left-[8%] top-[12%] h-40 w-32 rounded-t-[4rem] border-[6px] border-white/80 bg-sky-100/80" />
       <div aria-hidden className="absolute bottom-[8%] left-1/2 h-24 w-[70%] -translate-x-1/2 rounded-[50%] bg-cream/90" />
-      <div className="absolute left-1/2 top-[8%] max-w-[80%] -translate-x-1/2 rounded-2xl bg-white px-4 py-2 text-center font-serif text-sm font-bold shadow">
+      <div aria-live="polite" className="absolute left-1/2 top-[8%] max-w-[80%] -translate-x-1/2 rounded-2xl bg-white px-4 py-2 text-center font-serif text-sm font-bold shadow">
         ✨ {bubble ?? t("pet.idle", { name: pet.name })}
       </div>
       <div className="absolute inset-x-0 bottom-[10%] flex justify-center">

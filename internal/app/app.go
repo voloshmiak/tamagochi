@@ -119,6 +119,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		LowStat:   notifier,
 		Publisher: petPublisher{broker: st.broker, rules: rules, brain: petBrain},
 		Scorer:    leaderboardSvc,
+		Replicas:  notifier,
 	})
 	notifySvc := newNotifyService(cfg, st, c)
 	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, petDirectory{pets: petSvc}, notifier, c)
@@ -127,11 +128,13 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 
 	if mem, ok := q.(*queue.Memory); ok {
 		engine.New(engine.Deps{
-			Pets:   st.pets,
-			Notify: notifySvc,
-			Queue:  mem,
-			Users:  engine.UserNicknames{Users: st.users},
-			Clock:  c,
+			Pets:    st.pets,
+			Notify:  notifySvc,
+			Queue:   mem,
+			Users:   engine.UserNicknames{Users: st.users},
+			Clock:   c,
+			Replica: newReplicaService(cfg),
+			Broker:  st.broker,
 		}).Register(mem)
 	}
 

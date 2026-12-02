@@ -19,10 +19,14 @@ func newLLMProvider(cfg config.LLM) replica.Provider {
 	return replica.Unavailable{}
 }
 
+func newReplicaService(cfg config.Config) *replica.Service {
+	return replica.NewService(replica.Deps{Provider: newLLMProvider(cfg.LLM)})
+}
+
 func CheckLLM(ctx context.Context, cfg config.Config, lang string) (replica.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfg.LLM.Timeout)
 	defer cancel()
-	svc := replica.NewService(replica.Deps{Provider: newLLMProvider(cfg.LLM)})
+	svc := newReplicaService(cfg)
 	return svc.Reply(ctx, replica.Request{
 		PetName: "Мурчик",
 		Lang:    lang,

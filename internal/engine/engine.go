@@ -7,10 +7,13 @@ import (
 	"time"
 
 	"github.com/voloshmiak/tamagochi/internal/auth"
+	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/notify"
 	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
 	"github.com/voloshmiak/tamagochi/internal/queue"
+	"github.com/voloshmiak/tamagochi/internal/realtime"
+	"github.com/voloshmiak/tamagochi/internal/replica"
 )
 
 type Nicknames interface {
@@ -27,11 +30,13 @@ func (n UserNicknames) Nickname(ctx context.Context, userID string) (string, err
 }
 
 type Deps struct {
-	Pets   pets.PetRepository
-	Notify *notify.Service
-	Queue  queue.Enqueuer
-	Users  Nicknames
-	Clock  clock.Clock
+	Pets    pets.PetRepository
+	Notify  *notify.Service
+	Queue   queue.Enqueuer
+	Users   Nicknames
+	Clock   clock.Clock
+	Replica *replica.Service
+	Broker  realtime.Broker
 }
 
 type Engine struct {
@@ -44,6 +49,9 @@ func (e *Engine) Register(r queue.Registrar) {
 	r.Handle(queue.TaskPing, e.ping)
 	r.Handle(queue.TaskLowStat, e.lowStat)
 	r.Handle(queue.TaskNotify, e.notify)
+	if e.d.Replica != nil && e.d.Broker != nil {
+		r.Handle(queue.TaskReplica, e.replica)
+	}
 }
 
 func (e *Engine) ping(ctx context.Context, t queue.Task) error {
@@ -117,6 +125,36 @@ func (e *Engine) notify(ctx context.Context, t queue.Task) error {
 		return errors.Join(queue.ErrSkipRetry, errors.New("unknown notification kind "+string(p.Kind)))
 	}
 	return e.deliver(ctx, n)
+}
+
+type ReplicaMessage struct {
+	Text     string         `json:"text"`
+	Source   replica.Source `json:"source"`
+	Event    brain.Event    `json:"event"`
+	Emotion  brain.Emotion  `json:"emotion"`
+	Behavior brain.Behavior `json:"behavior"`
+}
+
+func (e *Engine) replica(ctx context.Context, t queue.Task) error {
+	var p ReplicaPayload
+	if err := decode(t, &p); err != nil {
+		return err
+	}
+	lang := ""
+	if prefs, err := e.d.Notify.Preferences(ctx, p.OwnerID); err == nil {
+		lang = prefs.Lang
+	}
+	res, err := e.d.Replica.Reply(ctx, replica.Request{UserID: p.OwnerID, PetName: p.PetName, Reaction: p.Reaction, Lang: lang})
+	if err != nil {
+		slog.WarnContext(ctx, "replica not generated", "owner", p.OwnerID, "event", p.Reaction.Event, "err", err)
+		return nil
+	}
+	realtime.PublishJSON(ctx, e.d.Broker, realtime.PetTopic(p.OwnerID), realtime.Message{
+		Type: realtime.TypeReplica,
+		Data: ReplicaMessage{Text: res.Text, Source: res.Source, Event: p.Reaction.Event, Emotion: p.Reaction.Emotion, Behavior: p.Reaction.Behavior},
+	})
+	slog.InfoContext(ctx, "replica delivered", "owner", p.OwnerID, "source", res.Source, "latency", e.d.Clock.Now().Sub(p.RequestedAt))
+	return nil
 }
 
 func (e *Engine) deliver(ctx context.Context, n notify.Notification) error {

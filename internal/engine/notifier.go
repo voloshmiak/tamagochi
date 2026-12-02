@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/notify"
 	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/platform/tx"
@@ -21,6 +22,7 @@ var (
 	_ social.Notifier       = Notifier{}
 	_ trade.Notifier        = Notifier{}
 	_ pets.LowStatScheduler = Notifier{}
+	_ pets.ReplicaRequester = Notifier{}
 )
 
 func (n Notifier) FriendRequest(ctx context.Context, from, to string) {
@@ -43,6 +45,13 @@ func (n Notifier) TradeChanged(ctx context.Context, userID string, o *trade.Offe
 
 func (n Notifier) ScheduleLowStatCheck(ctx context.Context, ownerID string, version, at time.Time) error {
 	return n.Queue.Enqueue(ctx, LowStatTask(ownerID, version, at))
+}
+
+func (n Notifier) RequestReplica(ctx context.Context, p *pets.Pet, r brain.Reaction) {
+	t := ReplicaTask(ReplicaPayload{OwnerID: p.OwnerID, PetName: p.Name, Reaction: r, RequestedAt: p.UpdatedAt})
+	if err := n.Queue.Enqueue(ctx, t); err != nil {
+		slog.ErrorContext(ctx, "enqueue replica", "owner", p.OwnerID, "err", err)
+	}
 }
 
 func (n Notifier) afterCommit(ctx context.Context, t queue.Task) {

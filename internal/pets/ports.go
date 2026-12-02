@@ -41,6 +41,10 @@ type Publisher interface {
 	PetUpdated(ctx context.Context, p *Pet)
 }
 
+type ReplicaRequester interface {
+	RequestReplica(ctx context.Context, p *Pet, r brain.Reaction)
+}
+
 type Scorer interface {
 	AddPoints(ctx context.Context, ownerID string, points int) error
 }
