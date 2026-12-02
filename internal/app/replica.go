@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/config"
 	"github.com/voloshmiak/tamagochi/internal/replica"
 )
@@ -18,8 +19,18 @@ func newLLMProvider(cfg config.LLM) replica.Provider {
 	return replica.Unavailable{}
 }
 
-func CheckLLM(ctx context.Context, cfg config.Config, system, user string) (replica.Completion, error) {
+func CheckLLM(ctx context.Context, cfg config.Config, lang string) (replica.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfg.LLM.Timeout)
 	defer cancel()
-	return newLLMProvider(cfg.LLM).Generate(ctx, replica.Prompt{System: system, User: user})
+	svc := replica.NewService(replica.Deps{Provider: newLLMProvider(cfg.LLM)})
+	return svc.Reply(ctx, replica.Request{
+		PetName: "Мурчик",
+		Lang:    lang,
+		Reaction: brain.Reaction{
+			Event:    brain.EventPlay,
+			Emotion:  brain.EmotionHappy,
+			Behavior: brain.BehaviorEat,
+			Trait:    brain.TraitGlutton,
+		},
+	})
 }

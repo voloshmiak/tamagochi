@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/voloshmiak/tamagochi/internal/brain"
-	"github.com/voloshmiak/tamagochi/internal/platform/apperr"
 )
 
 const MaxRunes = 140
@@ -57,17 +56,29 @@ type Result struct {
 	Source Source `json:"source"`
 }
 
-type Service struct {
-	provider  Provider
-	cache     Cache
-	quota     Quota
-	templates Templates
+type Deps struct {
+	Provider  Provider
+	Cache     Cache
+	Quota     Quota
+	Templates Templates
 }
 
-func NewService(p Provider, c Cache, q Quota, t Templates) *Service {
-	return &Service{provider: p, cache: c, quota: q, templates: t}
+type Service struct {
+	d Deps
+}
+
+func NewService(d Deps) *Service {
+	if d.Provider == nil {
+		d.Provider = Unavailable{}
+	}
+	return &Service{d: d}
 }
 
 func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
-	return Result{}, apperr.ErrNotImplemented
+	req.Lang = NormalizeLang(req.Lang)
+	c, err := s.d.Provider.Generate(ctx, BuildPrompt(req))
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Text: c.Text, Source: SourceLLM}, nil
 }
