@@ -471,7 +471,9 @@ paths:
       description: >
         The offer starts as `pending` and closes on its own after 24 hours. Both players must be
         friends (403 otherwise), every item must exist in the catalog, the initiator must own the
-        items in `give` and the recipient the items in `want` (409 otherwise).
+        items in `give` and the recipient the items in `want` (409 otherwise). The items in `give`
+        leave the initiator's inventory while the offer is open, so they cannot be used or offered
+        again (FR-TR-03); they come back when the offer is declined, cancelled, expires or fails.
       requestBody:
         required: true
         content:

@@ -354,6 +354,7 @@
     "acceptFrom": "Accept the offer from {{name}}",
     "declineFrom": "Decline the offer from {{name}}",
     "cancel": "Cancel",
-    "cancelTo": "Cancel the offer to {{name}}"
+    "cancelTo": "Cancel the offer to {{name}}",
+    "reservedHint": "These items leave your backpack while the offer is open and come back if it does not go through."
   }
 }

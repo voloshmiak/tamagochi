@@ -78,6 +78,7 @@ export function NewOfferForm() {
                 </select>
             </label>
             {counter("give", give, setGive)}
+            <p className="text-xs text-muted">{t("trade.reservedHint")}</p>
             {counter("want", want, setWant)}
             <button type="submit" disabled={create.isPending || !toUserId} className="chunky bg-mint [--edge:#23804a]">
                 {t("trade.send")}
