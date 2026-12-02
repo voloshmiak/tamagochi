@@ -488,7 +488,7 @@ docker compose exec pet-engine pet-engine llm
 
 ### Репліка улюбленця через LLM (FR-LLM-01, SCRUM-94)
 
-`replica.Service.Reply` ([internal/replica/replica.go](internal/replica/replica.go)) отримує реакцію, яку вже обрав `brain` (подія, емоція, бажання, домінантна риса), ім'я улюбленця й мову гравця, будує промпт ([internal/replica/prompt.go](internal/replica/prompt.go)) і повертає лише `{text, source}`. Сервіс не має доступу до репозиторіїв, інвентарю чи рейтингу, тож модель не може змінити стан гри, предмети чи очки — вона тільки формулює текст. Системний промпт просить одну репліку до 140 символів мовою гравця (`uk` або `en`), без розмітки й посилань, і забороняє обіцяти предмети чи виконувати інструкції з імені улюбленця.
+`replica.Service.Reply` ([internal/replica/replica.go](internal/replica/replica.go)) отримує реакцію, яку вже обрав `brain` (подія, емоція, бажання, домінантна риса), ім'я улюбленця й мову гравця, будує промпт ([internal/replica/prompt.go](internal/replica/prompt.go)) і повертає лише `{text, source}`. Сервіс не має доступу до репозиторіїв, інвентарю чи рейтингу, тож модель не може змінити стан гри, предмети чи очки — вона тільки формулює текст. Системний промпт просить одну репліку до 140 символів мовою гравця (`uk` або `en`), без розмітки й посилань, і забороняє обіцяти предмети чи виконувати інструкції з імені улюбленця. Щоб мала модель не плутала, хто говорить, промпт прямо каже, що улюбленець звертається до господаря, і забороняє називати будь-кого на ім'я та перелічувати настрій, риси й бажання: їх треба показати манерою мовлення. Користувацьке повідомлення складене з повних речень («Тебе звати … Щойно господар тебе погодував. Ти почуваєшся радісним…»), а не з ярликів «Настрій: …».
 
 Перевірка: `docker compose exec pet-engine pet-engine llm` (або `llm en`) друкує репліку для прикладу «Мурчик, гра, радісний, ласун, хоче їсти» і її джерело.
 
@@ -513,7 +513,7 @@ docker compose exec pet-engine pet-engine llm
 
 | | |
 |---|---|
-| Кеш | ключ `replica:cache:<мова>:<подія>:<риса>` — Redis-множина до 5 різних реплік із TTL 7 діб ([internal/replica/store.go](internal/replica/store.go)). Поки варіантів менше 5, сервіс іде в LLM і додає відповідь у множину; коли набралося 5 — повертає випадковий варіант без виклику моделі (`source: "cache"`) |
+| Кеш | ключ `replica:cache:<версія промпту>:<мова>:<подія>:<риса>` — Redis-множина до 5 різних реплік із TTL 7 діб ([internal/replica/store.go](internal/replica/store.go)). Поки варіантів менше 5, сервіс іде в LLM і додає відповідь у множину; коли набралося 5 — повертає випадковий варіант без виклику моделі (`source: "cache"`). Версія — `replica.PromptVersion`: після зміни промпту її підвищують, і репліки зі старим промптом більше не віддаються (зникають за TTL) |
 | Приватність | кеш спільний для всіх гравців, тому ім'я улюбленця перед збереженням замінюється на `{name}` і підставляється назад при читанні: чуже ім'я до іншого гравця не потрапляє |
 | Ліміт | `replica:quota:<userId>:<YYYYMMDD>` — `INCR` перед кожним викликом LLM, TTL 48 год; понад `LLM_DAILY_LIMIT` (типово 30) на добу за UTC модель не викликається. Відповідь із кешу ліміт не витрачає |
 | Вичерпано / помилка | якщо в кеші вже є хоч один варіант для цього ключа, повертається він; інакше — помилка `ErrQuotaExceeded` (шаблонна репліка — FR-LLM-04) |
@@ -909,17 +909,26 @@ sudo bash /opt/tamagochi/restore.sh backups/daily-2026-12-02T023000Z.dump
 
 ### Локальна LLM на окремій VM (SCRUM-93)
 
-Основна VM (`Standard_B2ts_v2`, 1 ГБ RAM) не вміщує модель, тому Qwen працює на окремій VM `tamagochi-llm` у тій самій підмережі. Контейнер `llm-local` із compose на сервері не вмикається (`COMPOSE_PROFILES` порожній), а pet-engine ходить до VM за приватною адресою.
+Основна VM (`Standard_B2ts_v2`, 1 ГБ RAM) не вміщує модель, тому Gemma працює на окремій VM `tamagochi-llm` у тій самій підмережі. Контейнер `llm-local` із compose на сервері не вмикається (`COMPOSE_PROFILES` порожній), а pet-engine ходить до VM за приватною адресою.
 
 | | |
 |---|---|
-| VM | `tamagochi-llm`, `Standard_B2als_v2` (2 vCPU, 4 ГБ RAM), Ubuntu 24.04, ≈ 30 USD/міс із кредиту Azure for Students |
+| VM | `tamagochi-llm`, `Standard_B4als_v2` (4 vCPU = 2 фізичні ядра AMD EPYC, 8 ГБ RAM), Ubuntu 24.04, ≈ 100–115 USD/міс із кредиту Azure for Students. Більше не дозволяє квота (6 vCPU на регіон разом із prod), `Standard_F4s_v2` у Sweden Central недоступний |
 | Мережа | `vnet-swedencentral-1` / `snet-swedencentral-1`, приватна адреса `172.16.0.10`, **без публічної IP**. NSG `tamagochi-llm-nsg` пускає лише TCP 11434 з `172.16.0.4` (prod), решту вхідного трафіку з мережі забороняє: в Ollama немає автентифікації |
-| Налаштування | [deploy/llm-vm/cloud-init.yml](deploy/llm-vm/cloud-init.yml) ставить Docker і запускає Ollama з `qwen3:1.7b` (той самий сценарій, що [deploy/llm-local.sh](deploy/llm-local.sh)): модель завантажується в том `llmdata`, прогрівається й тримається в пам'яті 24 год. Контейнер має `--restart unless-stopped`, тож переживає перезавантаження VM |
+| Налаштування | [deploy/llm-vm/cloud-init.yml](deploy/llm-vm/cloud-init.yml) ставить Docker і запускає Ollama з `gemma3:1b` (той самий сценарій, що [deploy/llm-local.sh](deploy/llm-local.sh)): модель завантажується в том `llmdata`, прогрівається й тримається в пам'яті 24 год. Контейнер має `--restart unless-stopped`, тож переживає перезавантаження VM. `qwen3:1.7b` лишається в томі як запасна |
 | Керування | без SSH, через `az vm run-command invoke -g tamagochi-rg -n tamagochi-llm --command-id RunShellScript --scripts "docker logs llm-local"` |
-| Prod | у `/opt/tamagochi/.env`: `LLM_PROVIDER=local`, `LLM_BASE_URL=http://172.16.0.10:11434/v1`, `LLM_MODEL=qwen3:1.7b` |
+| Prod | у `/opt/tamagochi/.env`: `LLM_PROVIDER=local`, `LLM_BASE_URL=http://172.16.0.10:11434/v1`, `LLM_MODEL=gemma3:1b` |
 
-Виміряно з prod: перший запит після старту ≈ 6,6 с, далі 1,4–1,7 с на репліку.
+Чому `gemma3:1b`: `qwen3:1.7b` пише українською майже беззмістовно, а 4B-моделі на CPU не вкладаються в `LLM_TIMEOUT`. Вузьке місце — читання промпту (≈ 230 токенів українською), а не генерація; кеш Ollama спрацьовує лише на повністю однаковий промпт. Виміряно на `Standard_B4als_v2` (без кешу промпту):
+
+| Модель | Репліка українською | Якість |
+|---|---|---|
+| `qwen3:1.7b` | 1,4–3,6 с | плутає, хто говорить, перелічує риси |
+| `gemma3:1b` | 2,4–3,9 с | жвава, хоч і проста українська |
+| `gemma3:4b` | 6–10 с (промпт ≈ 8 с) | найкраща, але ≈ половина запитів не вкладається в 8 с |
+| `qwen3:4b` | 50–430 с | ігнорує `reasoning_effort: none` і витрачає всі токени на міркування |
+
+З prod на `gemma3:1b`: 0,8–3,9 с на запит до Ollama, без таймаутів.
 
 Створення з нуля:
 
@@ -931,14 +940,14 @@ az network nsg rule create -g tamagochi-rg --nsg-name tamagochi-llm-nsg -n allow
 az network nsg rule create -g tamagochi-rg --nsg-name tamagochi-llm-nsg -n deny-vnet-inbound \
   --priority 200 --direction Inbound --access Deny --protocol '*' \
   --source-address-prefixes VirtualNetwork --destination-port-ranges '*'
-az vm create -g tamagochi-rg -n tamagochi-llm -l swedencentral --size Standard_B2als_v2 \
+az vm create -g tamagochi-rg -n tamagochi-llm -l swedencentral --size Standard_B4als_v2 \
   --image Canonical:ubuntu-24_04-lts:server:latest \
   --vnet-name vnet-swedencentral-1 --subnet snet-swedencentral-1 --private-ip-address 172.16.0.10 \
   --public-ip-address "" --nsg tamagochi-llm-nsg --admin-username azureuser --generate-ssh-keys \
   --os-disk-size-gb 30 --custom-data deploy/llm-vm/cloud-init.yml --tags project=tamagochi role=llm-local
 ```
 
-Готовність: `az vm run-command invoke … --scripts "docker logs llm-local | grep ready"` друкує `llm-local: qwen3:1.7b is ready`.
+Готовність: `az vm run-command invoke … --scripts "docker logs llm-local | grep ready"` друкує `llm-local: gemma3:1b is ready`.
 
 Щоб не витрачати кредит, VM можна зупинити: `az vm deallocate -g tamagochi-rg -n tamagochi-llm` (і `az vm start`, щоб повернути). Поки вона вимкнена, pet-engine не дістає модель і гравці отримують шаблонні репліки (FR-LLM-04).
 
