@@ -5,6 +5,7 @@ const api = "http://localhost:8080";
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "**/demo/**",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
@@ -17,6 +18,18 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    {
+      name: "demo",
+      testDir: "e2e/demo",
+      testIgnore: [],
+      outputDir: "demo-video",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 800 },
+        video: { mode: "on", size: { width: 1280, height: 800 } },
+        launchOptions: { slowMo: 150 },
+      },
+    },
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },

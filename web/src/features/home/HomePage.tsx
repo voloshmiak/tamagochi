@@ -139,7 +139,9 @@ function PetCard({ pet }: { pet: Pet }) {
         <span aria-hidden className="grid size-14 place-items-center rounded-full bg-blush text-3xl">🐱</span>
         <div>
           <h2 className="text-xl">{pet.name} 🐾</h2>
-          <p className="text-sm text-muted">{t(`pet.appearance.${pet.appearance}`, { defaultValue: pet.appearance })}</p>
+          <p className="text-sm text-muted">
+            {t(`pet.appearance.${pet.appearance}`, { defaultValue: pet.appearance })} · {t(`friends.stage.${pet.stage}`)}
+          </p>
         </div>
       </div>
       {traits.length > 0 && (
