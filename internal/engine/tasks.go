@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/notify"
 	"github.com/voloshmiak/tamagochi/internal/queue"
 )
@@ -24,6 +25,17 @@ type NotifyPayload struct {
 	FromUserID string      `json:"fromUserId,omitempty"`
 	OfferID    string      `json:"offerId,omitempty"`
 	Status     string      `json:"status,omitempty"`
+}
+
+type ReplicaPayload struct {
+	OwnerID     string         `json:"ownerId"`
+	PetName     string         `json:"petName"`
+	Reaction    brain.Reaction `json:"reaction"`
+	RequestedAt time.Time      `json:"requestedAt"`
+}
+
+func ReplicaTask(p ReplicaPayload) queue.Task {
+	return queue.Task{Type: queue.TaskReplica, Payload: mustJSON(p)}
 }
 
 func PingTask(now time.Time) queue.Task {

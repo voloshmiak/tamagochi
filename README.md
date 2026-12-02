@@ -487,6 +487,23 @@ docker compose exec pet-engine pet-engine llm
 
 Перевірка: `docker compose exec pet-engine pet-engine llm` (або `llm en`) друкує репліку для прикладу «Мурчик, гра, радісний, ласун, хоче їсти» і її джерело.
 
+### Асинхронна генерація реплік через чергу (FR-LLM-02, SCRUM-95)
+
+```
+гравець: «Погодувати» ──POST /pets/me/actions──▶ API: транзакція, COMMIT, реакція brain ──▶ відповідь клієнту
+                                                  └──Enqueue replica:generate──▶ Redis (asynq) ──▶ pet-engine: LLM
+                                                                                     └──publish pet:<ownerId>──▶ WebSocket ──▶ бульбашка над улюбленцем
+```
+
+| | |
+|---|---|
+| Сервер | після успішної дії `pets.Service` викликає порт `pets.ReplicaRequester`; адаптер `engine.Notifier` ставить задачу `replica:generate` з `ownerId`, ім'ям улюбленця, реакцією й часом дії. Відповідь API не чекає LLM |
+| Воркер | обробник у [internal/engine/engine.go](internal/engine/engine.go) бере мову з налаштувань гравця, викликає `replica.Service.Reply` і публікує в канал `pet:<ownerId>` подію `{"type":"pet.replica","data":{"text","source","event","emotion","behavior"}}` |
+| Клієнт | [web/src/features/home/replica.ts](web/src/features/home/replica.ts) кладе репліку в кеш React Query, і [HomePage](web/src/features/home/HomePage.tsx) 10 с показує її в бульбашці над улюбленцем замість підказки про бажання (`aria-live="polite"`, екранний диктор її прочитає) |
+| Без Redis | API ставить задачу в чергу в пам'яті й обробляє її сам, подія йде через брокер у пам'яті |
+
+Виміряно локально (API, `qwen3:1.7b` на CPU): дія відповідає за 4–18 мс, репліка приходить по WebSocket через 3–4,6 с.
+
 ## Моніторинг і логи (NFR-MNT-05)
 
 ```

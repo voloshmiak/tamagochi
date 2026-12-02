@@ -46,11 +46,13 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 	w.addCloser(enq.Close)
 	w.worker = queue.NewWorker(st.redis, cfg.WorkerConcurrency, w.metrics)
 	engine.New(engine.Deps{
-		Pets:   st.pets,
-		Notify: newNotifyService(cfg, st, c),
-		Queue:  enq,
-		Users:  engine.UserNicknames{Users: st.users},
-		Clock:  c,
+		Pets:    st.pets,
+		Notify:  newNotifyService(cfg, st, c),
+		Queue:   enq,
+		Users:   engine.UserNicknames{Users: st.users},
+		Clock:   c,
+		Replica: newReplicaService(cfg),
+		Broker:  st.broker,
 	}).Register(w.worker)
 	return w, nil
 }

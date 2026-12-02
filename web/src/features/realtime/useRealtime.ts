@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, type FriendList, type FriendPet, type Pet } from "../../api/client";
 import { attachSocket, petTopic } from "./topics";
 import { applyScoreChange, type ScoreChange } from "../leaderboard/live";
+import { applyReplica, type Replica } from "../home/replica";
 
 type ServerMessage = { type: string; topic?: string; data?: unknown };
 
@@ -56,6 +57,10 @@ export function useRealtime(userId: string | undefined) {
           return;
         }
         const topic = msg.topic ?? ownTopic;
+        if (msg.type === "pet.replica") {
+          if (topic === ownTopic) applyReplica(qc, msg.data as Replica);
+          return;
+        }
         if (msg.type === "pet.updated") {
           if (topic === ownTopic) qc.setQueryData(["pet"], msg.data as Pet);
           else if (topic.startsWith("pet:")) applyFriendPet(qc, topic.slice(4), msg.data as Pet);

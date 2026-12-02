@@ -28,6 +28,7 @@ type Deps struct {
 	LowStat     LowStatScheduler
 	Publisher   Publisher
 	Scorer      Scorer
+	Replicas    ReplicaRequester
 }
 
 type Service struct {
@@ -143,6 +144,9 @@ func (s *Service) Perform(ctx context.Context, ownerID string, action Action) (A
 		return ActionResult{}, err
 	}
 	res.Reaction = s.d.Brain.ReactionFor(res.Pet.BrainInput(), brain.Event(action))
+	if s.d.Replicas != nil {
+		s.d.Replicas.RequestReplica(ctx, res.Pet, res.Reaction)
+	}
 	return res, nil
 }
 
