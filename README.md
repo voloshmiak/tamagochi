@@ -454,6 +454,33 @@ alice: «Пограти» ──POST──▶ API ──ZINCRBY──▶ Redis �
 
 Код: [web/src/features/leaderboard/live.ts](web/src/features/leaderboard/live.ts), обробка події — [web/src/features/realtime/useRealtime.ts](web/src/features/realtime/useRealtime.ts), підписка на сервері — `subscribe` у [internal/realtime/ws.go](internal/realtime/ws.go).
 
+## Вимоги спринту 6
+
+Репліки улюбленця через LLM. Мовна модель лише формулює текст: поведінку й реакцію обирає `brain`, а стан, предмети й очки змінює тільки `pets`.
+
+### Порт LLMProvider і адаптери (SCRUM-92)
+
+Порт `replica.Provider` ([internal/replica/replica.go](internal/replica/replica.go)) повертає текст і кількість токенів. Адаптер обирає [internal/app/replica.go](internal/app/replica.go) за конфігурацією, бізнес-логіка про нього не знає.
+
+| `LLM_PROVIDER` | Адаптер | Що потрібно |
+|---|---|---|
+| `none` (типово) | `replica.Unavailable` — кожен виклик повертає помилку, гра працює на шаблонних репліках | нічого |
+| `claude` | [internal/replica/claude.go](internal/replica/claude.go): Claude Haiku через офіційний Go SDK (`claude-haiku-5-5`, без розширеного мислення, `effort: low`) | `LLM_API_KEY` (або `ANTHROPIC_API_KEY`); `LLM_BASE_URL` — для проксі чи Microsoft Foundry |
+| `local` | [internal/replica/local.go](internal/replica/local.go): OpenAI-сумісний `POST /chat/completions` (Ollama, llama.cpp, vLLM), блоки `<think>` вирізаються | `LLM_BASE_URL` (типово `http://llm-local:11434/v1`), `LLM_MODEL` (типово `qwen3:1.7b`) |
+
+`LLM_TIMEOUT` (типово `8s`) обмежує один виклик. Перевірка підключення без гри: `docker compose exec pet-engine pet-engine llm` надсилає тестовий промпт і друкує відповідь та кількість токенів.
+
+### Контейнер llm-local (SCRUM-93)
+
+Опційний сервіс `llm-local` у [docker-compose.yml](docker-compose.yml) і [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) — Ollama з моделлю Qwen. Він у профілі `llm-local`, тож без нього стек стартує як раніше.
+
+```bash
+COMPOSE_PROFILES=llm-local LLM_PROVIDER=local docker compose up --build
+docker compose exec pet-engine pet-engine llm
+```
+
+[deploy/llm-local.sh](deploy/llm-local.sh) запускає `ollama serve` і при першому старті завантажує `LLM_LOCAL_MODEL` (типово `qwen3:1.7b`, ≈ 1,4 ГБ) у том `llmdata` і одразу прогріває її коротким запитом: холодне завантаження `qwen3:1.7b` на CPU триває ≈ 55 с, а тепла модель відповідає за ≈ 1–3 с; healthcheck зеленіє, коли модель на місці. Модель тримається в пам'яті 24 год (`OLLAMA_KEEP_ALIVE`). Якщо ресурсів вузла замало, профіль не вмикають і ставлять `LLM_PROVIDER=claude`.
+
 ## Моніторинг і логи (NFR-MNT-05)
 
 ```

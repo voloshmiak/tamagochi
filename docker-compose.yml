@@ -80,6 +80,11 @@ services:
       MIGRATE_ON_START: "false"
       REDIS_URL: redis://redis:6379/0
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm-local:11434/v1}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-8s}
       METRICS_ADDR: ":9090"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
@@ -95,6 +100,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  llm-local:
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    profiles: ["llm-local"]
+    entrypoint: ["sh", "/usr/local/bin/llm-local.sh"]
+    environment:
+      LLM_LOCAL_MODEL: ${LLM_LOCAL_MODEL:-qwen3:1.7b}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+    volumes:
+      - ./deploy/llm-local.sh:/usr/local/bin/llm-local.sh:ro
+      - llmdata:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show $${LLM_LOCAL_MODEL} >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
     restart: unless-stopped
 
   caddy:
@@ -218,3 +241,4 @@ volumes:
   promdata:
   amdata:
   grafanadata:
+  llmdata:
