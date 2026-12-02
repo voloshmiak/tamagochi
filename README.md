@@ -56,6 +56,7 @@ tamagochi/
 │       ├── ratelimit/       #   лічильники з вікном (Redis / пам'ять)
 │       ├── text/            #   перевірка тексту від користувача
 │       └── tx/              #   TxManager і хуки після COMMIT
+├── tools/modcheck/          # перевірка меж модулів у CI (NFR-SC-03)
 ├── api/openapi.yaml         # контракт API (NFR-MNT-01)
 ├── deploy/                  # Caddyfile, образ Caddy, продакшн-compose, скрипти сервера, бекапи
 │   └── monitoring/          # Prometheus, правила алертів, Alertmanager, дашборди Grafana
@@ -258,7 +259,7 @@ go run ./cmd/api                    # міграції застосуються 
 | `make migrate` | застосувати міграції до `DATABASE_URL` |
 | `make web` | запустити фронтенд на :5173 |
 | `make build` | зібрати бінарні файли (`api`, `migrate`, `pet-engine`) у `bin/` |
-| `make lint` | `gofmt` і `go vet` |
+| `make lint` | `gofmt`, `go vet` і перевірка меж модулів (`make modcheck`) |
 | `make generate` | перегенерувати код з контрактів: OpenAPI → Go-сервер і TS-клієнт, SQL → Go (sqlc у Docker) |
 | `make deps-update` | оновити Go- і npm-залежності до останніх сумісних версій |
 
@@ -675,6 +676,28 @@ ON CONFLICT (user_id, key) DO NOTHING
 ### Історія обмінів (FR-TR-07, SCRUM-106)
 
 `GET /api/v1/trades/history` повертає останні 100 закритих обмінів гравця — і ті, що він надіслав, і ті, що отримав, — від новіших до старіших. Обидва учасники бачать той самий запис з кінцевим статусом, часом закриття й причиною невдачі (`failReason`). Запит іде по індексах `trade_offers (from_user, created_at DESC)` і `(to_user, created_at DESC)`. Обміни гравця, який видалив обліковий запис, видаляються разом з ним (`ON DELETE CASCADE`, FR-AUTH-05); якщо нікнейм не знайдено, API повертає порожній, а PWA пише «видалений гравець». У PWA історія — розгортуваний список унизу панелі «Обмін з друзями».
+
+### Модулі спілкуються лише через порти (NFR-SC-03, SCRUM-110)
+
+Правило «жодних прямих звернень до таблиць чужого модуля» перевіряє не лише code review, а й `go run ./tools/modcheck` (входить у `make lint` і в job «Backend · lint» CI, тож PR з порушенням не змерджиться):
+
+| Перевірка | Як |
+|---|---|
+| модулі `auth`, `pets`, `social`, `trade`, `leaderboard`, `notify`, `brain`, `replica`, `realtime` не імпортують один одного | дозволено лише `platform/*`, `api/oapi` і бібліотеку правил `brain` для `pets` і `replica`; зшивають модулі `internal/app` та `internal/engine` |
+| кожна таблиця має модуль-власник, а кожен sqlc-запит торкається таблиць лише одного модуля | розбір `internal/platform/pg/queries/*.sql`; таблиця без власника — теж помилка |
+| модуль викликає на `*pgdb.Queries` лише запити своїх таблиць | розбір Go-коду: виклики на значеннях з `pg.Queries(...)`, `pgdb.New(...)` і параметрах типу `*pgdb.Queries` |
+
+Як модулі бачать один одного зараз:
+
+| Хто | Кого | Порт | Адаптер |
+|---|---|---|---|
+| `trade` | `pets` (інвентар) | `InventoryPort` | `tradeInventory` у [internal/app/trade.go](internal/app/trade.go) |
+| `trade` | `social` (дружба) | `FriendChecker` | `*social.Service` |
+| `trade` | `auth` (нікнейми) | `PlayerNames` | `tradePlayers` |
+| `trade`, `social` | `notify` (push) | `Notifier` | `engine.Notifier` (задача в черзі після COMMIT) |
+| `social` | `auth`, `pets` | `UserDirectory`, `PetDirectory` | [internal/app/social.go](internal/app/social.go) |
+| `pets` | `leaderboard` | `Scorer` | `*leaderboard.Service` |
+| `leaderboard` | `auth`, `social` | `Players`, `Friends` | [internal/app/leaderboard.go](internal/app/leaderboard.go) |
 
 ## Моніторинг і логи (NFR-MNT-05)
 

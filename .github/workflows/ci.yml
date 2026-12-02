@@ -33,6 +33,8 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
+      - name: module boundaries (NFR-SC-03)
+        run: go run ./tools/modcheck
 
   backend-test:
     name: Backend · test
