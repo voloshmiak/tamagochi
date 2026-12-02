@@ -26,3 +26,4 @@ caddy-root.crt
 tests/load/results/
 web/test-results/
 web/playwright-report/
+web/demo-video/

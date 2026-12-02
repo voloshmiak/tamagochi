@@ -1,31 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => {
-    if (m.type() === "error" && !/status of 40[14]/.test(m.text())) errors.push(`console: ${m.text()}`);
-  });
-  return errors;
-}
-
-async function register(page: Page) {
-  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: /Зареєструватися$/ })
-    .first()
-    .click();
-  await page.getByPlaceholder("Email").pressSequentially(`e2e-${id}@test.local`);
-  await page.getByPlaceholder("Пароль").pressSequentially("correct horse battery");
-  await page.getByPlaceholder("Нікнейм").pressSequentially(`e2e${id}`.slice(0, 20));
-  await page.getByRole("button", { name: "Зареєструватися", exact: true }).click();
-}
-
-const petName = (cyrillic: string, latin: string) => (test.info().project.name === "moz-firefox" ? latin : cyrillic);
-
-const stat = (page: Page, name: string) =>
-  page.getByRole("progressbar", { name }).getAttribute("aria-valuenow").then(Number);
+import { expect, test } from "@playwright/test";
+import { petName, register, stat, watchErrors } from "./helpers";
 
 test("register, create a pet and take care of it", async ({ page }, info) => {
   const errors = watchErrors(page);
