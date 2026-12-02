@@ -133,7 +133,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 			Queue:   mem,
 			Users:   engine.UserNicknames{Users: st.users},
 			Clock:   c,
-			Replica: newReplicaService(cfg),
+			Replica: newReplicaService(cfg, st.redis, c),
 			Broker:  st.broker,
 		}).Register(mem)
 	}

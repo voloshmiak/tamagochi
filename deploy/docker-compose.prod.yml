@@ -128,6 +128,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://llm-local:11434/v1}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-8s}
+      LLM_DAILY_LIMIT: ${LLM_DAILY_LIMIT:-30}
       METRICS_ADDR: ":9090" # метрики лише всередині мережі, порт назовні не відкриваємо
     depends_on:
       api:

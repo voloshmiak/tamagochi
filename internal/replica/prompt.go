@@ -106,4 +106,3 @@ func BuildPrompt(req Request) Prompt {
 		),
 	}
 }
-

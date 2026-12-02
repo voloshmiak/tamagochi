@@ -53,11 +53,12 @@ const (
 )
 
 type LLM struct {
-	Provider string
-	Model    string
-	APIKey   string
-	BaseURL  string
-	Timeout  time.Duration
+	Provider   string
+	Model      string
+	APIKey     string
+	BaseURL    string
+	Timeout    time.Duration
+	DailyLimit int
 }
 
 type VAPID struct {
@@ -104,11 +105,12 @@ func Load() (Config, error) {
 			Subject:    cmp.Or(os.Getenv("VAPID_SUBJECT"), "mailto:admin@tamagochi.local"),
 		},
 		LLM: LLM{
-			Provider: strings.ToLower(cmp.Or(os.Getenv("LLM_PROVIDER"), LLMNone)),
-			Model:    os.Getenv("LLM_MODEL"),
-			APIKey:   cmp.Or(os.Getenv("LLM_API_KEY"), os.Getenv("ANTHROPIC_API_KEY")),
-			BaseURL:  os.Getenv("LLM_BASE_URL"),
-			Timeout:  duration("LLM_TIMEOUT", 8*time.Second, &errs),
+			Provider:   strings.ToLower(cmp.Or(os.Getenv("LLM_PROVIDER"), LLMNone)),
+			Model:      os.Getenv("LLM_MODEL"),
+			APIKey:     cmp.Or(os.Getenv("LLM_API_KEY"), os.Getenv("ANTHROPIC_API_KEY")),
+			BaseURL:    os.Getenv("LLM_BASE_URL"),
+			Timeout:    duration("LLM_TIMEOUT", 8*time.Second, &errs),
+			DailyLimit: integer("LLM_DAILY_LIMIT", 30, &errs),
 		},
 		Google: OAuthClient{ID: os.Getenv("GOOGLE_CLIENT_ID"), Secret: os.Getenv("GOOGLE_CLIENT_SECRET")},
 		GitHub: OAuthClient{ID: os.Getenv("GITHUB_CLIENT_ID"), Secret: os.Getenv("GITHUB_CLIENT_SECRET")},
@@ -146,6 +148,9 @@ func Load() (Config, error) {
 		}
 	default:
 		errs = append(errs, fmt.Errorf("LLM_PROVIDER must be one of none, claude, local, got %q", c.LLM.Provider))
+	}
+	if c.LLM.DailyLimit < 0 {
+		errs = append(errs, fmt.Errorf("LLM_DAILY_LIMIT must not be negative, got %d", c.LLM.DailyLimit))
 	}
 	if c.LLM.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("LLM_TIMEOUT must be positive, got %s", c.LLM.Timeout))
