@@ -148,7 +148,7 @@ func (s *Service) cached(ctx context.Context, key string) (string, int) {
 }
 
 func CacheKey(req Request) string {
-	return "replica:cache:" + NormalizeLang(req.Lang) + ":" + string(req.Reaction.Event) + ":" + string(req.Reaction.Trait)
+	return "replica:cache:" + PromptVersion + ":" + NormalizeLang(req.Lang) + ":" + string(req.Reaction.Event) + ":" + string(req.Reaction.Trait)
 }
 
 const namePlaceholder = "{name}"
