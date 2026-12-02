@@ -63,6 +63,8 @@ type Deps struct {
 	Cache     Cache
 	Quota     Quota
 	Templates Templates
+	Budget    Budget
+	Prices    Prices
 }
 
 type Service struct {
@@ -90,7 +92,11 @@ func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	if s.d.Quota != nil && !s.d.Quota.Allow(ctx, req.UserID) {
 		return s.fallback(ctx, req, fromCache, variants, ErrQuotaExceeded), nil
 	}
+	if s.d.Budget != nil && Exhausted(ctx, s.d.Budget) {
+		return s.fallback(ctx, req, fromCache, variants, ErrBudgetExceeded), nil
+	}
 	c, err := s.d.Provider.Generate(ctx, BuildPrompt(PromptInputOf(req)))
+	s.spend(ctx, c)
 	if err != nil {
 		return s.fallback(ctx, req, fromCache, variants, err), nil
 	}
@@ -116,6 +122,20 @@ func (s *Service) template(ctx context.Context, req Request, reason error) Resul
 	slog.InfoContext(ctx, "replica from template instead of llm", "event", req.Reaction.Event, "reason", reason)
 	return Result{Text: s.d.Templates.Pick(req), Source: SourceTemplate}
 }
+
+func (s *Service) spend(ctx context.Context, c Completion) {
+	if s.d.Budget == nil {
+		return
+	}
+	cost := s.d.Prices.Cost(c)
+	before := s.d.Budget.Spent(ctx)
+	s.d.Budget.Spend(ctx, cost)
+	if limit := s.d.Budget.Limit(); before < limit && before+cost >= limit {
+		slog.WarnContext(ctx, "monthly llm budget exhausted, switching to template lines", "limit_usd", limit)
+	}
+}
+
+func (s *Service) Budget() Budget { return s.d.Budget }
 
 func (s *Service) cached(ctx context.Context, key string) (string, int) {
 	if s.d.Cache == nil {

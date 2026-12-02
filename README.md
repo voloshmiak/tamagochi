@@ -553,6 +553,17 @@ docker compose exec pet-engine pet-engine llm
 
 Видалення акаунта (FR-AUTH-05) прибирає улюбленця з PostgreSQL одразу; у Redis за ним лишаються хіба що лічильники ліміту, які зникають самі не пізніше ніж за 48 год, — це в межах 30 днів, яких вимагає NFR-SEC-07.
 
+### Місячний ліміт витрат на LLM (NFR-COST-01, SCRUM-91)
+
+| | |
+|---|---|
+| Облік | після кожного виклику вартість рахується з токенів відповіді: `(input × LLM_PRICE_INPUT_PER_MTOK + output × LLM_PRICE_OUTPUT_PER_MTOK) / 1 000 000`. Типові ціни: для `claude` — 0,10 / 0,50 USD за мільйон токенів (Claude Haiku 5.5), для `local` — 0. Сума в мікродоларах додається в Redis `replica:spend:<YYYYMM>` (`INCRBY`, TTL 62 доби), тож усі екземпляри pet-engine рахують спільний бюджет ([internal/replica/budget.go](internal/replica/budget.go)) |
+| Ліміт | `LLM_MONTHLY_BUDGET_USD` (типово 20). Коли витрати за календарний місяць (UTC) досягли ліміту, LLM не викликається, гравці отримують репліки з кешу або шаблонні, а в лог один раз пишеться `monthly llm budget exhausted`. З новим місяцем лічильник починається з нуля |
+| Точність | перевищення можливе лише на вартість запитів, що вже виконувались у ту мить (до `WORKER_CONCURRENCY` штук, ≈ 0,0002 USD кожен) |
+| Моніторинг | `pet_engine_llm_spend_usd` і `pet_engine_llm_budget_usd` на `:9090/metrics`; алерт `LlmBudgetNearlyExhausted` у [deploy/monitoring/alerts.yml](deploy/monitoring/alerts.yml) спрацьовує на 80 % ліміту |
+
+Перевірено на Redis і в пам'яті з лімітом 0,0005 USD і викликами по 0,0002 USD: три виклики йдуть у LLM, четвертий отримує шаблон.
+
 ## Моніторинг і логи (NFR-MNT-05)
 
 ```

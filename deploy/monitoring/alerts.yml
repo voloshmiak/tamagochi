@@ -45,3 +45,11 @@ groups:
         annotations:
           summary: "pet-engine: {{ $value }} задач вичерпали 5 спроб за 15 хв"
           description: "Задачі в архіві asynq; причина в логах: docker compose logs pet-engine | grep dead"
+
+      - alert: LlmBudgetNearlyExhausted
+        expr: pet_engine_llm_budget_usd > 0 and pet_engine_llm_spend_usd >= 0.8 * pet_engine_llm_budget_usd
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM: витрачено {{ $value }} USD, це понад 80% місячного ліміту"
+          description: "Після вичерпання LLM_MONTHLY_BUDGET_USD репліки до кінця місяця будуть шаблонними"

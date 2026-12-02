@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	ErrUnavailable   = errors.New("llm provider is not configured")
-	ErrRefused       = errors.New("llm refused to answer")
-	ErrEmpty         = errors.New("llm returned no text")
-	ErrQuotaExceeded = errors.New("daily llm quota exceeded")
+	ErrUnavailable    = errors.New("llm provider is not configured")
+	ErrRefused        = errors.New("llm refused to answer")
+	ErrEmpty          = errors.New("llm returned no text")
+	ErrQuotaExceeded  = errors.New("daily llm quota exceeded")
+	ErrBudgetExceeded = errors.New("monthly llm budget exhausted")
 )
 
 const MaxOutputTokens = 256
