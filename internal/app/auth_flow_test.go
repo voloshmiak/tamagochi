@@ -23,25 +23,56 @@ import (
 // справжній роутер, валідація запитів за api/openapi.yaml, CSRF-захист, rate limit
 // і middleware автентифікації — так само, як запит іде від браузера через Caddy.
 
-// linkCatcher перехоплює посилання з листа підтвердження: без SMTP LogMailer пише його в лог.
+// linkCatcher перехоплює посилання з листа підтвердження (без SMTP LogMailer пише його в лог)
+// і запам'ятовує повідомлення логу разом з атрибутом task — так тести бачать, що зробив воркер.
 type linkCatcher struct {
-	mu    sync.Mutex
-	links []string
+	mu       sync.Mutex
+	links    []string
+	messages []string
 }
 
 func (c *linkCatcher) Enabled(context.Context, slog.Level) bool { return true }
 func (c *linkCatcher) WithAttrs([]slog.Attr) slog.Handler       { return c }
 func (c *linkCatcher) WithGroup(string) slog.Handler            { return c }
 func (c *linkCatcher) Handle(_ context.Context, r slog.Record) error {
+	msg := r.Message
 	r.Attrs(func(a slog.Attr) bool {
-		if a.Key == "link" {
+		switch a.Key {
+		case "link":
 			c.mu.Lock()
 			c.links = append(c.links, a.Value.String())
 			c.mu.Unlock()
+		case "task", "source":
+			msg += " " + a.Key + "=" + a.Value.String()
 		}
 		return true
 	})
+	c.mu.Lock()
+	c.messages = append(c.messages, msg)
+	c.mu.Unlock()
 	return nil
+}
+
+// waitFor чекає, поки в лозі з'явиться повідомлення, що містить усі частини.
+func (c *linkCatcher) waitFor(t *testing.T, within time.Duration, parts ...string) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		c.mu.Lock()
+		for _, m := range c.messages {
+			ok := true
+			for _, p := range parts {
+				ok = ok && strings.Contains(m, p)
+			}
+			if ok {
+				c.mu.Unlock()
+				return
+			}
+		}
+		c.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("no log line with %q within %v", parts, within)
 }
 
 func (c *linkCatcher) last(t *testing.T) string {
@@ -62,6 +93,12 @@ type apiClient struct {
 
 func newAPI(t *testing.T) (*apiClient, *clock.Manual, *linkCatcher) {
 	t.Helper()
+	return newAPIWith(t, nil)
+}
+
+// newAPIWith дозволяє змінити конфігурацію, наприклад указати недоступну LLM.
+func newAPIWith(t *testing.T, configure func(*config.Config)) (*apiClient, *clock.Manual, *linkCatcher) {
+	t.Helper()
 	catcher := &linkCatcher{}
 	prev := slog.Default()
 	slog.SetDefault(slog.New(catcher))
@@ -79,6 +116,9 @@ func newAPI(t *testing.T) (*apiClient, *clock.Manual, *linkCatcher) {
 		RateLimitPerMinute: 1000,
 		LLM:                config.LLM{Provider: config.LLMNone},
 	}
+	if configure != nil {
+		configure(&cfg)
+	}
 	a, err := New(context.Background(), cfg, clk)
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
@@ -93,6 +133,14 @@ func newAPI(t *testing.T) (*apiClient, *clock.Manual, *linkCatcher) {
 	client.Jar = jar
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &apiClient{t: t, base: srv.URL, http: client}, clk, catcher
+}
+
+// session — ще один гравець (окремий браузер з власними cookie) на тому самому сервері.
+func (c *apiClient) session() *apiClient {
+	jar, _ := cookiejar.New(nil)
+	client := *c.http
+	client.Jar = jar
+	return &apiClient{t: c.t, base: c.base, http: &client}
 }
 
 type response struct {
