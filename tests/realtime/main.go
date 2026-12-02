@@ -6,6 +6,7 @@
 // Сценарії:
 //
 //	friend       NFR-PERF-03 (FR-SOC-04): стан улюбленця друга приходить через WebSocket ≤ 1 с
+//	leaderboard  NFR-PERF-04 (FR-LB-03): після дії рейтинг у панелі іншого гравця оновлюється ≤ 5 с
 //
 // Кожен вимір — окремий гравець-власник і одна дія догляду: дії мають кулдауни, тому для N замірів
 // інструмент реєструє N/4 власників (по 4 дії кожен). Реєстрація з однієї IP-адреси впирається в rate
@@ -37,13 +38,16 @@ type options struct {
 type sample struct {
 	request time.Duration // відповідь API на дію
 	event   time.Duration // від надсилання дії до події у WebSocket спостерігача
+	visible time.Duration // від надсилання дії до оновлених даних на екрані спостерігача (0 — не вимірюється)
 }
 
 type scenario struct {
 	name      string
 	title     string
 	threshold time.Duration
-	run       func(ctx context.Context, o options) ([]sample, error)
+	// visible — поріг перевіряється для «оновлено на екрані», а не для самої події
+	visible bool
+	run     func(ctx context.Context, o options) ([]sample, error)
 }
 
 var scenarios = map[string]scenario{
@@ -52,6 +56,13 @@ var scenarios = map[string]scenario{
 		title:     "NFR-PERF-03: стан улюбленця друга через WebSocket",
 		threshold: time.Second,
 		run:       runFriend,
+	},
+	"leaderboard": {
+		name:      "leaderboard",
+		title:     "NFR-PERF-04: оновлення рейтингу після дії",
+		threshold: 5 * time.Second,
+		visible:   true,
+		run:       runLeaderboard,
 	},
 }
 
