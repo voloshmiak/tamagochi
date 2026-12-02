@@ -73,7 +73,10 @@
     "resetInvalid": "The reset link is invalid or has expired. Request a new one.",
     "petPrivate": "Only friends can see this pet.",
     "selfBlock": "You can't block yourself.",
-    "deleteConfirm": "The nickname doesn't match, the account was not deleted."
+    "deleteConfirm": "The nickname doesn't match, the account was not deleted.",
+    "notFriends": "You can only trade with friends.",
+    "notEnoughItems": "Not enough items for this trade.",
+    "emptyTrade": "Choose at least one item."
   },
   "friends": {
     "title": "Friends",
@@ -324,5 +327,16 @@
     "points": "Points: {{n}}",
     "you": "you",
     "noFriends": "Add friends to compete with them for care points."
+  },
+  "trade": {
+    "title": "Trade with friends",
+    "new": "New offer",
+    "friend": "Friend",
+    "chooseFriend": "Choose a friend",
+    "noFriends": "Add friends to trade with them",
+    "give": "You give",
+    "want": "You ask for",
+    "send": "Offer a trade",
+    "sent": "Offer sent. It stays open for 24 hours."
   }
 }

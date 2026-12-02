@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/voloshmiak/tamagochi/internal/auth"
 	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/trade"
 )
@@ -42,4 +43,21 @@ func inventoryErr(err error) error {
 	default:
 		return err
 	}
+}
+
+type tradePlayers struct {
+	users auth.UserRepository
+}
+
+var _ trade.PlayerNames = tradePlayers{}
+
+func (p tradePlayers) Nickname(ctx context.Context, userID string) (string, error) {
+	u, err := p.users.ByID(ctx, userID)
+	if errors.Is(err, auth.ErrUserNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return u.Nickname, nil
 }

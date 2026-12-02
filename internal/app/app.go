@@ -27,6 +27,7 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/queue"
 	"github.com/voloshmiak/tamagochi/internal/realtime"
 	"github.com/voloshmiak/tamagochi/internal/social"
+	"github.com/voloshmiak/tamagochi/internal/trade"
 )
 
 const BasePath = "/api/v1"
@@ -120,6 +121,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 	})
 	notifySvc := newNotifyService(cfg, st, c)
 	socialSvc := social.NewService(st.friendships, socialDirectory{users: st.users}, petDirectory{pets: petSvc}, notifier, c)
+	tradeSvc := trade.NewService(st.offers, nil, tradeInventory{pets: petSvc}, socialSvc, notifier, st.tx, c)
 	hub := realtime.NewHub(st.broker)
 	a.addCloser(func() error { hub.Close(); return nil })
 
@@ -141,6 +143,7 @@ func (a *App) build(ctx context.Context, cfg config.Config, c clock.Clock) (http
 		NotifyHandler:      notify.NewHandler(notifySvc),
 		SocialHandler:      social.NewHandler(socialSvc),
 		LeaderboardHandler: leaderboard.NewHandler(leaderboardSvc),
+		TradeHandler:       trade.NewHandler(tradeSvc, tradePlayers{users: st.users}),
 	}, RouterOptions{
 		Counter:  st.counter,
 		Limit:    ratelimit.Limit{Max: cfg.RateLimitPerMinute, Window: time.Minute},
@@ -231,6 +234,7 @@ type Server struct {
 	*NotifyHandler
 	*SocialHandler
 	*LeaderboardHandler
+	*TradeHandler
 }
 
 type (
@@ -238,6 +242,7 @@ type (
 	NotifyHandler      = notify.Handler
 	SocialHandler      = social.Handler
 	LeaderboardHandler = leaderboard.Handler
+	TradeHandler       = trade.Handler
 )
 
 var _ oapi.ServerInterface = Server{}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Backpack } from "../../components/Backpack";
 import { useUI } from "../../store/ui";
 import { DEMO } from "../home/demo";
+import { TradePanel } from "../trade/TradePanel";
 
 export function ShopPage() {
   const { t, i18n } = useTranslation();
@@ -35,6 +36,7 @@ export function ShopPage() {
       </section>
       <aside className="flex flex-col gap-6">
         <Backpack />
+        <TradePanel />
       </aside>
     </div>
   );

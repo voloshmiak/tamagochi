@@ -149,6 +149,7 @@ erDiagram
     users ||--o{ push_subscriptions : "отримує"
     users ||--o| notification_preferences : "налаштовує"
     users ||--o{ friendships : "дружить / блокує"
+    users ||--o{ trade_offers : "пропонує / отримує обмін"
 
     users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at; text avatar }
     email_verifications { text token_hash PK; text user_id FK; timestamptz expires_at }
@@ -162,6 +163,7 @@ erDiagram
     push_subscriptions { text endpoint PK; text user_id FK; text p256dh; text auth; timestamptz created_at }
     notification_preferences { text user_id PK,FK; text_array disabled_kinds; bool quiet_enabled; int quiet_from; int quiet_to; text timezone; text lang }
     friendships { text from_user PK,FK; text to_user PK,FK; text status; timestamptz created_at }
+    trade_offers { text id PK; text from_user FK; text to_user FK; jsonb give; jsonb want; text status; text fail_reason; timestamptz created_at; timestamptz expires_at; timestamptz closed_at }
 ```
 
 Показники улюбленця мають `CHECK (… BETWEEN 0 AND 100)`, кількість предметів — `CHECK (quantity > 0)`, email і нікнейм (без урахування регістру) — унікальні індекси. У `friendships` одна пара гравців — один рядок (унікальний індекс на `LEAST/GREATEST`), `status` — `pending`, `accepted` або `blocked` (тоді `from_user` — той, хто заблокував).
@@ -575,6 +577,24 @@ docker compose exec pet-engine pet-engine llm
 | Моніторинг | гістограма `pet_engine_replica_seconds{source}` (межі 0,5–30 с) на `:9090/metrics`; алерт `ReplicaSlow`, якщо p95 за 10 хв > 10 с |
 
 Виміряно локально: `qwen3:1.7b` на CPU — 2,1–3,6 с від натискання до репліки; імітація повільної моделі (відповідь через 20 с, `LLM_TIMEOUT=30s`) — шаблонна репліка рівно через 9,0 с.
+
+## Вимоги спринту 7
+
+Обмін предметами між друзями (модуль `trade`). Модуль не звертається до таблиць інших модулів: інвентар він бачить через порт `InventoryPort`, дружбу — через `FriendChecker`, нікнейми — через `PlayerNames`; адаптери до `pets`, `social` і `auth` лежать у [internal/app/trade.go](internal/app/trade.go).
+
+### Порт InventoryPort (SCRUM-99)
+
+| Метод | Що робить |
+|---|---|
+| `CheckItems` | перевіряє, що в гравця є предмети, нічого не змінюючи |
+| `ReserveItems` / `ReleaseItems` | забирає предмети з інвентарю під пропозицію / повертає їх |
+| `ExchangeItems` | забирає `give` в ініціатора і `want` в одержувача та віддає кожному чуже — усе або нічого |
+
+Усі методи працюють у транзакції того, хто викликає (`tx.Manager` з контексту), тож зміна статусу обміну й переміщення предметів комітяться разом. Помилки `pets` адаптер перекладає на помилки `trade` (`ErrItemsUnavailable`, `ErrUnknownItem`), щоб `trade` не залежав від `pets`.
+
+### Пропозиція обміну (FR-TR-01, SCRUM-100)
+
+`POST /api/v1/trades` з `{toUserId, give, want}` створює пропозицію зі статусом `pending`, яка діє 24 години. Сервер перевіряє, що гравці — друзі (403), що предмети є в каталозі (400), що в ініціатора є все з `give`, а в одержувача — все з `want` (409). Одержувач отримує push «… пропонує вам обмін» після COMMIT. У PWA форма — на сторінці «Магазин та інвентар» у панелі «Обмін з друзями».
 
 ## Моніторинг і логи (NFR-MNT-05)
 

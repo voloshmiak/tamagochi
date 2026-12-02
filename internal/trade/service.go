@@ -2,12 +2,16 @@ package trade
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/voloshmiak/tamagochi/internal/platform/apperr"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
+	"github.com/voloshmiak/tamagochi/internal/platform/id"
 	"github.com/voloshmiak/tamagochi/internal/platform/tx"
 )
+
+var ErrNotFriends = fmt.Errorf("%w: you can only trade with friends", apperr.ErrForbidden)
 
 type OfferRepository interface {
 	Create(ctx context.Context, o *Offer) error
@@ -53,7 +57,47 @@ func NewService(offers OfferRepository, idem IdempotencyStore, inv InventoryPort
 }
 
 func (s *Service) Create(ctx context.Context, from, to string, give, want map[string]int) (*Offer, error) {
-	return nil, apperr.ErrNotImplemented
+	o, err := NewOffer(id.New(), from, to, give, want, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.requireFriends(ctx, from, to); err != nil {
+			return err
+		}
+		if err := s.inv.CheckItems(ctx, from, o.Give); err != nil {
+			return err
+		}
+		if err := s.inv.CheckItems(ctx, to, o.Want); err != nil {
+			return err
+		}
+		if err := s.offers.Create(ctx, o); err != nil {
+			return err
+		}
+		s.notify(ctx, o.ToUser, o)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o, nil
+}
+
+func (s *Service) requireFriends(ctx context.Context, a, b string) error {
+	ok, err := s.friends.AreFriends(ctx, a, b)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFriends
+	}
+	return nil
+}
+
+func (s *Service) notify(ctx context.Context, userID string, o *Offer) {
+	if s.notifier != nil {
+		s.notifier.TradeChanged(ctx, userID, o.Clone())
+	}
 }
 
 func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*Offer, error) {

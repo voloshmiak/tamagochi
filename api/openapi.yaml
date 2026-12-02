@@ -456,6 +456,27 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FriendsLeaderboard" } } } }
         "401": { $ref: "#/components/responses/Error" }
 
+  /trades:
+    post:
+      operationId: createTradeOffer
+      tags: [trade]
+      summary: Offer a friend a trade of items (FR-TR-01)
+      description: >
+        The offer starts as `pending` and closes on its own after 24 hours. Both players must be
+        friends (403 otherwise), every item must exist in the catalog, the initiator must own the
+        items in `give` and the recipient the items in `want` (409 otherwise).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTradeOffer" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOffer" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   parameters:
     Provider:
@@ -777,3 +798,35 @@ components:
           type: array
           items: { $ref: "#/components/schemas/LeaderboardEntry" }
         me: { $ref: "#/components/schemas/LeaderboardEntry" }
+
+    TradeStatus:
+      type: string
+      enum: [pending, completed, failed, declined, cancelled, expired]
+    TradeParty:
+      type: object
+      required: [id, nickname]
+      properties:
+        id: { type: string }
+        nickname: { type: string, description: Empty when the player has deleted the account }
+    NewTradeOffer:
+      type: object
+      additionalProperties: false
+      required: [toUserId, give, want]
+      properties:
+        toUserId: { type: string, minLength: 1, maxLength: 64 }
+        give: { $ref: "#/components/schemas/ItemCounts" }
+        want: { $ref: "#/components/schemas/ItemCounts" }
+    TradeOffer:
+      type: object
+      required: [id, from, to, give, want, status, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        from: { $ref: "#/components/schemas/TradeParty" }
+        to: { $ref: "#/components/schemas/TradeParty" }
+        give: { $ref: "#/components/schemas/ItemCounts" }
+        want: { $ref: "#/components/schemas/ItemCounts" }
+        status: { $ref: "#/components/schemas/TradeStatus" }
+        failReason: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time }

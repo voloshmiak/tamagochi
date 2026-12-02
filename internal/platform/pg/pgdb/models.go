@@ -82,6 +82,19 @@ type PushSubscription struct {
 	CreatedAt time.Time
 }
 
+type TradeOffer struct {
+	ID         string
+	FromUser   string
+	ToUser     string
+	Give       []byte
+	Want       []byte
+	Status     string
+	FailReason string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	ClosedAt   *time.Time
+}
+
 type User struct {
 	ID            string
 	Email         string
