@@ -45,7 +45,40 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test -race -count=1 ./...
+      - name: go test
+        shell: bash
+        run: go test -race -count=1 -cover -coverprofile=coverage.out ./... | tee test-output.txt
+      # NFR-MNT-03: покриття тестами бізнес-логіки (pets, brain, trade) не нижче 70 %
+      - name: Coverage of business logic ≥ 70%
+        shell: bash
+        run: |
+          min=70
+          fail=0
+          echo "| Пакет | Покриття |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          for pkg in pets brain trade; do
+            pct=$(awk -v p="internal/$pkg" '$2 ~ p"$" { for (i = 1; i <= NF; i++) if ($i == "coverage:") print $(i+1) }' test-output.txt | tr -d '%')
+            echo "| $pkg | ${pct:-—}% |" >> "$GITHUB_STEP_SUMMARY"
+            if [ -z "$pct" ]; then
+              echo "::error::internal/$pkg: покриття не виміряно (немає тестів?)"
+              fail=1
+            elif awk -v v="$pct" -v m="$min" 'BEGIN { exit !(v < m) }'; then
+              echo "::error::internal/$pkg: покриття ${pct}% нижче ${min}%"
+              fail=1
+            else
+              echo "internal/$pkg: $pct%"
+            fi
+          done
+          exit $fail
+      - name: Coverage report
+        if: always()
+        run: go tool cover -html=coverage.out -o coverage.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.html
+          retention-days: 7
 
   backend-build:
     name: Backend · build
