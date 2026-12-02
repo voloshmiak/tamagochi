@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -201,8 +202,11 @@ func TestQueue_PushOutageDoesNotBlockReplicas(t *testing.T) {
 	ctx := context.Background()
 
 	// Шквал сповіщень, які не можуть бути доставлені, і водночас — дія гравця.
-	for range 20 {
-		_ = w.queue.Enqueue(ctx, NotifyTask(NotifyPayload{Kind: notify.KindFriendRequest, UserID: "owner", FromUserID: "friend"}))
+	// Кожне сповіщення — іншому гравцю: так денний ліміт 5 push на гравця не втручається в підрахунок.
+	for i := range 20 {
+		user := fmt.Sprintf("player%d", i)
+		_ = w.notify.Subscribe(ctx, notify.Subscription{UserID: user, Endpoint: "https://push.test/" + user, P256dh: "p", Auth: "a"})
+		_ = w.queue.Enqueue(ctx, NotifyTask(NotifyPayload{Kind: notify.KindFriendRequest, UserID: user, FromUserID: "friend"}))
 	}
 	_ = w.queue.Enqueue(ctx, ReplicaTask(ReplicaPayload{OwnerID: "owner", Reaction: feedReaction(), RequestedAt: t0}))
 
