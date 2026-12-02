@@ -30,6 +30,10 @@ type tradeInventory struct {
 
 var _ trade.InventoryPort = tradeInventory{}
 
+func (a tradeInventory) LockInventories(ctx context.Context, owners []string) error {
+	return a.pets.LockInventories(ctx, owners)
+}
+
 func (a tradeInventory) CheckItems(ctx context.Context, owner string, items map[string]int) error {
 	return inventoryErr(a.pets.CheckItems(ctx, owner, items))
 }

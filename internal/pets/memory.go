@@ -70,6 +70,8 @@ func (r *MemoryInventoryRepository) GetForUpdate(ctx context.Context, ownerID st
 	return r.Get(ctx, ownerID)
 }
 
+func (r *MemoryInventoryRepository) LockOwners(context.Context, []string) error { return nil }
+
 func (r *MemoryInventoryRepository) Save(_ context.Context, inv *Inventory) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

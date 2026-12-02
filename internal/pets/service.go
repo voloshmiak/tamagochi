@@ -203,6 +203,12 @@ func (s *Service) afterSave(ctx context.Context, pet *Pet) {
 	})
 }
 
+func (s *Service) LockInventories(ctx context.Context, owners []string) error {
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		return s.d.Inventory.LockOwners(ctx, owners)
+	})
+}
+
 func (s *Service) CheckItems(ctx context.Context, owner string, items map[string]int) error {
 	if err := s.d.Catalog.Validate(items); err != nil {
 		return err
@@ -255,8 +261,12 @@ func (s *Service) ExchangeItems(ctx context.Context, from, to string, give, want
 		return err
 	}
 	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		owners := slices.Sorted(slices.Values([]string{from, to}))
+		if err := s.d.Inventory.LockOwners(ctx, owners); err != nil {
+			return err
+		}
 		invs := make(map[string]*Inventory, 2)
-		for _, owner := range slices.Sorted(slices.Values([]string{from, to})) {
+		for _, owner := range owners {
 			inv, err := s.d.Inventory.GetForUpdate(ctx, owner)
 			if err != nil {
 				return err
