@@ -34,6 +34,7 @@ type storage struct {
 	preferences   notify.PreferenceStore
 	friendships   social.Repository
 	offers        trade.OfferRepository
+	tradeKeys     trade.IdempotencyStore
 	scores        leaderboard.Store
 	counter       ratelimit.Counter
 	broker        realtime.Broker
@@ -63,6 +64,7 @@ func openStorage(ctx context.Context, cfg config.Config, c clock.Clock, sink clo
 		st.preferences = notify.NewMemoryPreferences()
 		st.friendships = social.NewMemoryRepository()
 		st.offers = trade.NewMemoryOfferRepository()
+		st.tradeKeys = trade.NewMemoryIdempotencyStore()
 		st.tx = &tx.Local{}
 	} else {
 		pool, err := pg.Open(ctx, cfg.DatabaseURL)
@@ -128,6 +130,7 @@ func postgresStorage(pool *pgxpool.Pool) storage {
 		preferences:   notify.PgPreferences{Pool: pool},
 		friendships:   social.PgRepository{Pool: pool},
 		offers:        trade.PgOfferRepository{Pool: pool},
+		tradeKeys:     trade.PgIdempotencyStore{Pool: pool},
 		tx:            pg.TxManager{Pool: pool},
 	}
 }

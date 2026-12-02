@@ -82,6 +82,13 @@ type PushSubscription struct {
 	CreatedAt time.Time
 }
 
+type TradeIdempotencyKey struct {
+	UserID    string
+	Key       string
+	OfferID   string
+	CreatedAt time.Time
+}
+
 type TradeOffer struct {
 	ID         string
 	FromUser   string

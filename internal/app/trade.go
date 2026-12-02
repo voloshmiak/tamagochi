@@ -14,13 +14,14 @@ import (
 
 func newTradeService(st storage, petSvc *pets.Service, friends trade.FriendChecker, n engine.Notifier, c clock.Clock) *trade.Service {
 	return trade.NewService(trade.Deps{
-		Offers:    st.offers,
-		Inventory: tradeInventory{pets: petSvc},
-		Friends:   friends,
-		Notifier:  n,
-		Expiry:    n,
-		Tx:        st.tx,
-		Clock:     c,
+		Offers:      st.offers,
+		Idempotency: st.tradeKeys,
+		Inventory:   tradeInventory{pets: petSvc},
+		Friends:     friends,
+		Notifier:    n,
+		Expiry:      n,
+		Tx:          st.tx,
+		Clock:       c,
 	})
 }
 

@@ -565,7 +565,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a trade offer sent to you; the items change hands at once (FR-TR-02)
-         * @description Only the recipient can accept (403). A closed offer answers 409; an offer older than 24 hours is closed as `expired` and answers 409.
+         * @description Only the recipient can accept (403). A closed offer answers 409; an offer older than 24 hours is closed as `expired` and answers 409. Send a random `Idempotency-Key` with every accept and repeat it on retries: the first request with the key does the trade, a repeated one returns the stored result without trading again (FR-TR-05). Reusing a key for a different offer answers 409.
          */
         post: operations["acceptTradeOffer"];
         delete?: never;
@@ -1755,7 +1755,9 @@ export interface operations {
     acceptTradeOffer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 offerId: components["parameters"]["OfferId"];
             };

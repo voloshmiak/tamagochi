@@ -150,6 +150,7 @@ erDiagram
     users ||--o| notification_preferences : "налаштовує"
     users ||--o{ friendships : "дружить / блокує"
     users ||--o{ trade_offers : "пропонує / отримує обмін"
+    users ||--o{ trade_idempotency_keys : "приймає обмін з ключем"
 
     users { text id PK; text email UK; text nickname UK; bytea password_hash; bool email_verified; timestamptz created_at; text avatar }
     email_verifications { text token_hash PK; text user_id FK; timestamptz expires_at }
@@ -164,6 +165,7 @@ erDiagram
     notification_preferences { text user_id PK,FK; text_array disabled_kinds; bool quiet_enabled; int quiet_from; int quiet_to; text timezone; text lang }
     friendships { text from_user PK,FK; text to_user PK,FK; text status; timestamptz created_at }
     trade_offers { text id PK; text from_user FK; text to_user FK; jsonb give; jsonb want; text status; text fail_reason; timestamptz created_at; timestamptz expires_at; timestamptz closed_at }
+    trade_idempotency_keys { text user_id PK,FK; text key PK; text offer_id; timestamptz created_at }
 ```
 
 Показники улюбленця мають `CHECK (… BETWEEN 0 AND 100)`, кількість предметів — `CHECK (quantity > 0)`, email і нікнейм (без урахування регістру) — унікальні індекси. У `friendships` одна пара гравців — один рядок (унікальний індекс на `LEAST/GREATEST`), `status` — `pending`, `accepted` або `blocked` (тоді `from_user` — той, хто заблокував).
@@ -639,6 +641,25 @@ stateDiagram-v2
 3. Повернення резерву, `Take`/`Put` предметів, збереження інвентарів і статусу `completed`.
 
 Якщо будь-який крок не вдався (наприклад, в одержувача вже немає предмета з `want`), транзакція відкочується повністю: не переходить жоден предмет. Без PostgreSQL (`DATABASE_URL` порожній) ту саму атомарність дає `tx.Local`, що виконує транзакції по одній.
+
+### Idempotency key (FR-TR-05, SCRUM-104)
+
+PWA надсилає з кожним «Прийняти» заголовок `Idempotency-Key` (UUID, однаковий для повторів того самого прийняття). Першим кроком транзакції прийняття сервер виконує
+
+```sql
+INSERT INTO trade_idempotency_keys (user_id, key, offer_id, created_at) VALUES (…)
+ON CONFLICT (user_id, key) DO NOTHING
+```
+
+| Ситуація | Що відбувається |
+|---|---|
+| Ключ новий | рядок вставлено, далі блокування, обмін і COMMIT разом із ключем |
+| Ключ уже є (подвійний клік, мережевий повтор) | обміну немає, повертається збережений результат — поточний стан цієї пропозиції (200) |
+| Два однакові запити одночасно | другий `INSERT` чекає на первинному ключі, доки перший не закомітиться, і потрапляє в рядок вище |
+| Перша спроба впала (наприклад, бракує предметів) | транзакція відкотилася разом із ключем, тож повтор з тим самим ключем виконується заново |
+| Той самий ключ для іншої пропозиції | 409 |
+
+Ключ належить гравцю (`PRIMARY KEY (user_id, key)`), тож чужий ключ не дасть прочитати чужий обмін. Без заголовка прийняття працює як раніше; повторне прийняття закритої пропозиції все одно отримає 409 завдяки `FOR UPDATE` і перевірці статусу.
 
 ## Моніторинг і логи (NFR-MNT-05)
 
