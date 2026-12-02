@@ -565,7 +565,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a trade offer sent to you; the items change hands at once (FR-TR-02)
-         * @description Only the recipient can accept (403). A closed offer answers 409; an offer older than 24 hours is closed as `expired` and answers 409. Send a random `Idempotency-Key` with every accept and repeat it on retries: the first request with the key does the trade, a repeated one returns the stored result without trading again (FR-TR-05). Reusing a key for a different offer answers 409.
+         * @description Only the recipient can accept (403). A closed offer answers 409; an offer older than 24 hours is closed as `expired` and answers 409. Send a random `Idempotency-Key` with every accept and repeat it on retries: the first request with the key does the trade, a repeated one returns the stored result without trading again (FR-TR-05). Reusing a key for a different offer answers 409. Friendship and ownership of the items are checked again inside the transaction (FR-TR-06): if the players are no longer friends or an item is gone, the offer becomes `failed` (`failReason` is `not_friends` or `items_unavailable`), the reserved items go back to the initiator and the answer is 422.
          */
         post: operations["acceptTradeOffer"];
         delete?: never;
@@ -844,7 +844,8 @@ export interface components {
             give: components["schemas"]["ItemCounts"];
             want: components["schemas"]["ItemCounts"];
             status: components["schemas"]["TradeStatus"];
-            failReason?: string;
+            /** @enum {string} */
+            failReason?: "not_friends" | "items_unavailable";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1778,6 +1779,15 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            /** @description A check inside the transaction failed; the offer is now `failed` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     declineTradeOffer: {

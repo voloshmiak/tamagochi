@@ -123,7 +123,8 @@ func (h *Handler) views(ctx context.Context, offers []*Offer) ([]oapi.TradeOffer
 			ExpiresAt: o.ExpiresAt,
 		}
 		if o.FailReason != "" {
-			v.FailReason = &o.FailReason
+			reason := oapi.TradeOfferFailReason(o.FailReason)
+			v.FailReason = &reason
 		}
 		if !o.ClosedAt.IsZero() {
 			v.ClosedAt = &o.ClosedAt

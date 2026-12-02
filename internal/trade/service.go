@@ -2,6 +2,7 @@ package trade
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -18,6 +19,28 @@ var (
 	ErrOfferExpired = fmt.Errorf("%w: offer has expired", apperr.ErrConflict)
 	ErrKeyReused    = fmt.Errorf("%w: idempotency key was already used for another offer", apperr.ErrConflict)
 )
+
+const (
+	ReasonNotFriends       = "not_friends"
+	ReasonItemsUnavailable = "items_unavailable"
+)
+
+type FailedError struct {
+	Reason string
+}
+
+func (e *FailedError) Error() string {
+	switch e.Reason {
+	case ReasonNotFriends:
+		return "trade failed: players are no longer friends"
+	case ReasonItemsUnavailable:
+		return "trade failed: the items no longer belong to the players"
+	default:
+		return "trade failed: " + e.Reason
+	}
+}
+
+func (e *FailedError) Unwrap() error { return apperr.ErrUnprocessable }
 
 type OfferRepository interface {
 	Create(ctx context.Context, o *Offer) error
@@ -159,8 +182,25 @@ func (s *Service) accept(ctx context.Context, user, offerID string) (*Offer, err
 		if err := s.release(ctx, o); err != nil {
 			return err
 		}
-		if err := s.inv.ExchangeItems(ctx, o.FromUser, o.ToUser, o.Give, o.Want); err != nil {
+		reason, err := s.verify(ctx, o)
+		if err != nil {
 			return err
+		}
+		if reason == "" {
+			err = s.inv.ExchangeItems(ctx, o.FromUser, o.ToUser, o.Give, o.Want)
+			if errors.Is(err, ErrItemsUnavailable) {
+				reason, err = ReasonItemsUnavailable, nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if reason != "" {
+			if err := o.Fail(reason, now); err != nil {
+				return err
+			}
+			s.notify(ctx, o.FromUser, o)
+			return &FailedError{Reason: reason}
 		}
 		if err := o.Complete(now); err != nil {
 			return err
@@ -226,7 +266,10 @@ func (s *Service) update(ctx context.Context, user, offerID string,
 			return nil
 		}
 		if err := apply(ctx, o, now); err != nil {
-			return err
+			if _, failed := errors.AsType[*FailedError](err); !failed {
+				return err
+			}
+			outcome = err
 		}
 		if err := s.offers.Save(ctx, o); err != nil {
 			return err
@@ -309,6 +352,26 @@ func (s *Service) Active(ctx context.Context, user string) ([]*Offer, error) {
 
 func (s *Service) History(ctx context.Context, user string) ([]*Offer, error) {
 	return nil, apperr.ErrNotImplemented
+}
+
+func (s *Service) verify(ctx context.Context, o *Offer) (string, error) {
+	friends, err := s.friends.AreFriends(ctx, o.FromUser, o.ToUser)
+	if err != nil {
+		return "", err
+	}
+	if !friends {
+		return ReasonNotFriends, nil
+	}
+	for owner, items := range map[string]map[string]int{o.FromUser: o.Give, o.ToUser: o.Want} {
+		err := s.inv.CheckItems(ctx, owner, items)
+		if errors.Is(err, ErrItemsUnavailable) {
+			return ReasonItemsUnavailable, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", nil
 }
 
 func (s *Service) requireFriends(ctx context.Context, a, b string) error {

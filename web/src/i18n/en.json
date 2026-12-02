@@ -79,7 +79,9 @@
     "emptyTrade": "Choose at least one item.",
     "notYourOffer": "This action is not available for this offer.",
     "tradeExpired": "The offer has expired.",
-    "tradeClosed": "The offer is already closed."
+    "tradeClosed": "The offer is already closed.",
+    "tradeFailedFriends": "The trade failed: you are no longer friends. The items went back to their owner.",
+    "tradeFailedItems": "The trade failed: the items are no longer there. The offered items went back to their owner."
   },
   "friends": {
     "title": "Friends",
