@@ -53,3 +53,12 @@ groups:
         annotations:
           summary: "LLM: витрачено {{ $value }} USD, це понад 80% місячного ліміту"
           description: "Після вичерпання LLM_MONTHLY_BUDGET_USD репліки до кінця місяця будуть шаблонними"
+
+      - alert: ReplicaSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(pet_engine_replica_seconds_bucket[10m]))) > 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95% реплік приходять довше ніж за {{ $value }} с"
+          description: "NFR-PERF-05: репліка має з'являтися ≤ 10 с; черга default/critical перевантажена або pet-engine не встигає (WORKER_CONCURRENCY)"

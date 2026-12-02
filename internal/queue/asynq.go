@@ -17,7 +17,7 @@ const (
 )
 
 func queueOf(taskType string) string {
-	if taskType == TaskNotify {
+	if taskType == TaskNotify || taskType == TaskReplica {
 		return QueueCritical
 	}
 	return QueueDefault

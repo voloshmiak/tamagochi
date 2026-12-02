@@ -37,7 +37,14 @@ type Deps struct {
 	Clock   clock.Clock
 	Replica *replica.Service
 	Broker  realtime.Broker
+	Metrics *ReplicaMetrics
 }
+
+const (
+	ReplicaDeadline   = 10 * time.Second
+	ReplicaDelivery   = time.Second
+	ReplicaStaleAfter = time.Minute
+)
 
 type Engine struct {
 	d Deps
@@ -140,6 +147,11 @@ func (e *Engine) replica(ctx context.Context, t queue.Task) error {
 	if err := decode(t, &p); err != nil {
 		return err
 	}
+	if age := e.d.Clock.Now().Sub(p.RequestedAt); age > ReplicaStaleAfter {
+		e.d.Metrics.Stale()
+		slog.WarnContext(ctx, "replica dropped as stale", "owner", p.OwnerID, "age", age)
+		return nil
+	}
 	pet, err := e.d.Pets.ByOwner(ctx, p.OwnerID)
 	if errors.Is(err, pets.ErrPetNotFound) {
 		return nil
@@ -151,7 +163,10 @@ func (e *Engine) replica(ctx context.Context, t queue.Task) error {
 	if prefs, err := e.d.Notify.Preferences(ctx, p.OwnerID); err == nil {
 		lang = prefs.Lang
 	}
-	res, err := e.d.Replica.Reply(ctx, replica.Request{UserID: p.OwnerID, PetName: pet.Name, Reaction: p.Reaction, Lang: lang})
+	left := ReplicaDeadline - ReplicaDelivery - e.d.Clock.Now().Sub(p.RequestedAt)
+	genCtx, cancel := context.WithTimeout(ctx, max(left, 0))
+	defer cancel()
+	res, err := e.d.Replica.Reply(genCtx, replica.Request{UserID: p.OwnerID, PetName: pet.Name, Reaction: p.Reaction, Lang: lang})
 	if err != nil {
 		slog.WarnContext(ctx, "replica not generated", "owner", p.OwnerID, "event", p.Reaction.Event, "err", err)
 		return nil
@@ -160,7 +175,9 @@ func (e *Engine) replica(ctx context.Context, t queue.Task) error {
 		Type: realtime.TypeReplica,
 		Data: ReplicaMessage{Text: res.Text, Source: res.Source, Event: p.Reaction.Event, Emotion: p.Reaction.Emotion, Behavior: p.Reaction.Behavior},
 	})
-	slog.InfoContext(ctx, "replica delivered", "owner", p.OwnerID, "source", res.Source, "latency", e.d.Clock.Now().Sub(p.RequestedAt))
+	latency := e.d.Clock.Now().Sub(p.RequestedAt)
+	e.d.Metrics.Observe(res.Source, latency)
+	slog.InfoContext(ctx, "replica delivered", "owner", p.OwnerID, "source", res.Source, "latency", latency)
 	return nil
 }
 

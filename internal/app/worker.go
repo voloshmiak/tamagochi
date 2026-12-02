@@ -19,6 +19,7 @@ import (
 type Worker struct {
 	worker  *queue.Worker
 	replica *replica.Service
+	lines   *engine.ReplicaMetrics
 	metrics *queue.Metrics
 	addr    string
 	closers []func() error
@@ -48,6 +49,7 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 	w.addCloser(enq.Close)
 	w.worker = queue.NewWorker(st.redis, cfg.WorkerConcurrency, w.metrics)
 	w.replica = newReplicaService(cfg, st.redis, c)
+	w.lines = engine.NewReplicaMetrics()
 	engine.New(engine.Deps{
 		Pets:    st.pets,
 		Notify:  newNotifyService(cfg, st, c),
@@ -55,6 +57,7 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 		Users:   engine.UserNicknames{Users: st.users},
 		Clock:   c,
 		Replica: w.replica,
+		Metrics: w.lines,
 		Broker:  st.broker,
 	}).Register(w.worker)
 	return w, nil
@@ -66,6 +69,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", func(rw http.ResponseWriter, r *http.Request) {
 		w.metrics.ServeHTTP(rw, r)
+		_ = w.lines.WriteText(rw)
 		_ = replica.WriteBudgetMetrics(r.Context(), rw, w.replica.Budget())
 		httpx.WriteRuntimeMetrics(rw)
 	})
