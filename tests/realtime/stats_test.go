@@ -38,3 +38,16 @@ func TestSummarize_PassesOnlyIfEverySampleFits(t *testing.T) {
 		t.Error("report formatting")
 	}
 }
+
+func TestSummarize_VisibleThreshold(t *testing.T) {
+	sc := scenario{title: "board", threshold: 5 * time.Second, visible: true}
+	// Подія швидка, але на екрані оновилося за 6 с — вимога не виконана.
+	bad := summarize(sc, []sample{{event: 10 * time.Millisecond, visible: 6 * time.Second}})
+	if bad.pass {
+		t.Error("the threshold must apply to the on-screen update")
+	}
+	ok := summarize(sc, []sample{{event: 10 * time.Millisecond, visible: 3 * time.Second}})
+	if !ok.pass || !strings.Contains(ok.text(), "дія → оновлено на екрані") {
+		t.Errorf("report = %s", ok.text())
+	}
+}

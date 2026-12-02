@@ -17,6 +17,7 @@ type report struct {
 	count    int
 	event    stats
 	request  stats
+	visible  stats
 	pass     bool
 	at       time.Time
 }
@@ -49,13 +50,37 @@ func describe(values []time.Duration) stats {
 func summarize(sc scenario, samples []sample) report {
 	events := make([]time.Duration, len(samples))
 	requests := make([]time.Duration, len(samples))
+	visible := make([]time.Duration, len(samples))
 	for i, s := range samples {
-		events[i], requests[i] = s.event, s.request
+		events[i], requests[i], visible[i] = s.event, s.request, s.visible
 	}
 	r := report{scenario: sc, count: len(samples), event: describe(events), request: describe(requests), at: time.Now()}
+	checked := r.event
+	if sc.visible {
+		r.visible = describe(visible)
+		checked = r.visible
+	}
 	// Вимога виконана, якщо навіть найгірший вимір укладається в поріг.
-	r.pass = len(samples) > 0 && r.event.max <= sc.threshold
+	r.pass = len(samples) > 0 && checked.max <= sc.threshold
 	return r
+}
+
+// rows — рядки звіту; поріг перевіряється за останнім.
+func (r report) rows() []struct {
+	name string
+	s    stats
+} {
+	out := []struct {
+		name string
+		s    stats
+	}{{"відповідь API на дію", r.request}, {"дія → подія у WebSocket", r.event}}
+	if r.scenario.visible {
+		out = append(out, struct {
+			name string
+			s    stats
+		}{"дія → оновлено на екрані", r.visible})
+	}
+	return out
 }
 
 func ms(d time.Duration) string { return fmt.Sprintf("%.1f мс", float64(d.Microseconds())/1000) }
@@ -69,12 +94,13 @@ func (r report) verdict() string {
 
 func (r report) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-28s %10s %10s %10s %10s %10s %10s\n", "", "min", "p50", "p95", "p99", "max", "середнє")
+	fmt.Fprintf(&b, "%-30s %10s %10s %10s %10s %10s %10s\n", "", "min", "p50", "p95", "p99", "max", "середнє")
 	row := func(name string, s stats) {
-		fmt.Fprintf(&b, "%-28s %10s %10s %10s %10s %10s %10s\n", name, ms(s.min), ms(s.p50), ms(s.p95), ms(s.p99), ms(s.max), ms(s.mean))
+		fmt.Fprintf(&b, "%-30s %10s %10s %10s %10s %10s %10s\n", name, ms(s.min), ms(s.p50), ms(s.p95), ms(s.p99), ms(s.max), ms(s.mean))
 	}
-	row("дія → подія у WebSocket", r.event)
-	row("відповідь API на дію", r.request)
+	for _, x := range r.rows() {
+		row(x.name, x.s)
+	}
 	fmt.Fprintf(&b, "\nвимірів: %d, вимога: ≤ %v для кожного виміру — %s\n", r.count, r.scenario.threshold, r.verdict())
 	return b.String()
 }
@@ -87,7 +113,8 @@ func (r report) markdown(base string) string {
 	row := func(name string, s stats) {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", name, ms(s.min), ms(s.p50), ms(s.p95), ms(s.p99), ms(s.max), ms(s.mean))
 	}
-	row("дія → подія у WebSocket", r.event)
-	row("відповідь API на дію", r.request)
+	for _, x := range r.rows() {
+		row(x.name, x.s)
+	}
 	return b.String()
 }
