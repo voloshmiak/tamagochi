@@ -39,6 +39,8 @@ export function errorText(err: unknown): string {
       if (msg.includes("already friends")) return t("errors.alreadyFriends");
       if (msg.includes("friend request")) return t("errors.cannotRequest");
       return t("errors.generic");
+    case "unprocessable":
+      return msg.includes("no longer friends") ? t("errors.tradeFailedFriends") : t("errors.tradeFailedItems");
     case "invalid":
       if (msg.includes("reset link")) return t("errors.resetInvalid");
       if (msg.includes("confirmation does not match")) return t("errors.deleteConfirm");

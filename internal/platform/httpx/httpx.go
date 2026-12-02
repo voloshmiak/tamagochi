@@ -64,6 +64,8 @@ func statusOf(err error) (int, string) {
 		return http.StatusNotFound, "not_found"
 	case errors.Is(err, apperr.ErrConflict):
 		return http.StatusConflict, "conflict"
+	case errors.Is(err, apperr.ErrUnprocessable):
+		return http.StatusUnprocessableEntity, "unprocessable"
 	case errors.Is(err, apperr.ErrTooEarly):
 		return http.StatusTooManyRequests, "cooldown"
 	case errors.Is(err, apperr.ErrRateLimited):

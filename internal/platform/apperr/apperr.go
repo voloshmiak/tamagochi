@@ -9,6 +9,7 @@ var (
 	ErrInvalid        = errors.New("invalid input")
 	ErrNotFound       = errors.New("not found")
 	ErrConflict       = errors.New("conflict")
+	ErrUnprocessable  = errors.New("unprocessable")
 	ErrUnauthorized   = errors.New("unauthorized")
 	ErrForbidden      = errors.New("forbidden")
 	ErrTooEarly       = errors.New("too early")
