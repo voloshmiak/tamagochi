@@ -48,7 +48,7 @@ func (n Notifier) ScheduleLowStatCheck(ctx context.Context, ownerID string, vers
 }
 
 func (n Notifier) RequestReplica(ctx context.Context, p *pets.Pet, r brain.Reaction) {
-	t := ReplicaTask(ReplicaPayload{OwnerID: p.OwnerID, PetName: p.Name, Reaction: r, RequestedAt: p.UpdatedAt})
+	t := ReplicaTask(ReplicaPayload{OwnerID: p.OwnerID, Reaction: r, RequestedAt: p.UpdatedAt})
 	if err := n.Queue.Enqueue(ctx, t); err != nil {
 		slog.ErrorContext(ctx, "enqueue replica", "owner", p.OwnerID, "err", err)
 	}

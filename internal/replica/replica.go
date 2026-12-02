@@ -90,7 +90,7 @@ func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	if s.d.Quota != nil && !s.d.Quota.Allow(ctx, req.UserID) {
 		return s.fallback(ctx, req, fromCache, variants, ErrQuotaExceeded), nil
 	}
-	c, err := s.d.Provider.Generate(ctx, BuildPrompt(req))
+	c, err := s.d.Provider.Generate(ctx, BuildPrompt(PromptInputOf(req)))
 	if err != nil {
 		return s.fallback(ctx, req, fromCache, variants, err), nil
 	}
@@ -98,8 +98,8 @@ func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return s.template(ctx, req, err), nil
 	}
-	if s.d.Cache != nil {
-		s.d.Cache.Add(ctx, key, hideName(text, req.PetName))
+	if shared, ok := hideName(text, req.PetName); ok && s.d.Cache != nil {
+		s.d.Cache.Add(ctx, key, shared)
 	}
 	return Result{Text: text, Source: SourceLLM}, nil
 }
@@ -130,11 +130,17 @@ func CacheKey(req Request) string {
 
 const namePlaceholder = "{name}"
 
-func hideName(text, name string) string {
+func hideName(text, name string) (string, bool) {
 	if name == "" {
-		return text
+		return text, true
 	}
-	return strings.ReplaceAll(text, name, namePlaceholder)
+	shared := strings.ReplaceAll(text, name, namePlaceholder)
+	return shared, !strings.Contains(strings.ToLower(shared), nameStem(name))
+}
+
+func nameStem(name string) string {
+	r := []rune(strings.ToLower(name))
+	return string(r[:max(min(3, len(r)), len(r)-2)])
 }
 
 func fillName(text, name string) string {
