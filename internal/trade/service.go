@@ -94,11 +94,13 @@ func (s *Service) Create(ctx context.Context, from, to string, give, want map[st
 		if err := s.requireFriends(ctx, from, to); err != nil {
 			return err
 		}
-		if err := s.inv.CheckItems(ctx, from, o.Give); err != nil {
-			return err
-		}
 		if err := s.inv.CheckItems(ctx, to, o.Want); err != nil {
 			return err
+		}
+		if len(o.Give) > 0 {
+			if err := s.inv.ReserveItems(ctx, from, o.Give); err != nil {
+				return err
+			}
 		}
 		if err := s.offers.Create(ctx, o); err != nil {
 			return err
@@ -120,6 +122,9 @@ func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*O
 		if o.ToUser != user {
 			return ErrNotRecipient
 		}
+		if err := s.release(ctx, o); err != nil {
+			return err
+		}
 		if err := s.inv.ExchangeItems(ctx, o.FromUser, o.ToUser, o.Give, o.Want); err != nil {
 			return err
 		}
@@ -139,6 +144,9 @@ func (s *Service) Decline(ctx context.Context, user, offerID string) (*Offer, er
 		if err := o.Decline(now); err != nil {
 			return err
 		}
+		if err := s.release(ctx, o); err != nil {
+			return err
+		}
 		s.notify(ctx, o.FromUser, o)
 		return nil
 	})
@@ -150,6 +158,9 @@ func (s *Service) Cancel(ctx context.Context, user, offerID string) (*Offer, err
 			return ErrNotInitiator
 		}
 		if err := o.Cancel(now); err != nil {
+			return err
+		}
+		if err := s.release(ctx, o); err != nil {
 			return err
 		}
 		s.notify(ctx, o.ToUser, o)
@@ -229,12 +240,22 @@ func (s *Service) expire(ctx context.Context, o *Offer, now time.Time) error {
 	if err := o.Expire(now); err != nil {
 		return err
 	}
+	if err := s.release(ctx, o); err != nil {
+		return err
+	}
 	if err := s.offers.Save(ctx, o); err != nil {
 		return err
 	}
 	s.notify(ctx, o.FromUser, o)
 	s.notify(ctx, o.ToUser, o)
 	return nil
+}
+
+func (s *Service) release(ctx context.Context, o *Offer) error {
+	if len(o.Give) == 0 {
+		return nil
+	}
+	return s.inv.ReleaseItems(ctx, o.FromUser, o.Give)
 }
 
 func (s *Service) Active(ctx context.Context, user string) ([]*Offer, error) {
