@@ -8,7 +8,7 @@ write_files:
     content: |
       #!/bin/sh
       set -eu
-      model="${LLM_LOCAL_MODEL:-qwen3:1.7b}"
+      model="${LLM_LOCAL_MODEL:-gemma3:1b}"
       ollama serve &
       server=$!
       until ollama list >/dev/null 2>&1; do
@@ -27,6 +27,6 @@ runcmd:
   - >-
     docker run -d --name llm-local --restart unless-stopped
     -p 11434:11434
-    -e LLM_LOCAL_MODEL=qwen3:1.7b -e OLLAMA_KEEP_ALIVE=24h
+    -e LLM_LOCAL_MODEL=gemma3:1b -e OLLAMA_KEEP_ALIVE=24h
     -v llmdata:/root/.ollama -v /opt/llm/llm-local.sh:/usr/local/bin/llm-local.sh:ro
     --entrypoint sh ollama/ollama:latest /usr/local/bin/llm-local.sh
