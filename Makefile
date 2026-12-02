@@ -1,4 +1,4 @@
-.PHONY: run run-engine ping vapid migrate lint build web generate generate-api generate-sqlc deps-update up down
+.PHONY: run run-engine ping vapid migrate lint modcheck build web generate generate-api generate-sqlc deps-update up down
 
 run:
 	go run ./cmd/api
@@ -15,9 +15,12 @@ vapid:
 migrate:
 	go run ./cmd/migrate
 
-lint:
+lint: modcheck
 	gofmt -l .
 	go vet ./...
+
+modcheck:
+	go run ./tools/modcheck
 
 build:
 	go build -o bin/ ./cmd/...
