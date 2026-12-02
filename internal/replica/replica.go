@@ -2,6 +2,7 @@ package replica
 
 import (
 	"context"
+	"strings"
 
 	"github.com/voloshmiak/tamagochi/internal/brain"
 )
@@ -31,8 +32,8 @@ type Provider interface {
 }
 
 type Cache interface {
-	Get(ctx context.Context, key string) (string, bool)
-	Set(ctx context.Context, key, text string)
+	Get(ctx context.Context, key string) (text string, variants int)
+	Add(ctx context.Context, key, text string)
 }
 
 type Quota interface {
@@ -76,9 +77,51 @@ func NewService(d Deps) *Service {
 
 func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	req.Lang = NormalizeLang(req.Lang)
+	key := CacheKey(req)
+	cached, variants := s.cached(ctx, key)
+	fromCache := Result{Text: fillName(cached, req.PetName), Source: SourceCache}
+	if variants >= CacheVariants {
+		return fromCache, nil
+	}
+	if s.d.Quota != nil && !s.d.Quota.Allow(ctx, req.UserID) {
+		if variants > 0 {
+			return fromCache, nil
+		}
+		return Result{}, ErrQuotaExceeded
+	}
 	c, err := s.d.Provider.Generate(ctx, BuildPrompt(req))
 	if err != nil {
+		if variants > 0 {
+			return fromCache, nil
+		}
 		return Result{}, err
 	}
+	if s.d.Cache != nil {
+		s.d.Cache.Add(ctx, key, hideName(c.Text, req.PetName))
+	}
 	return Result{Text: c.Text, Source: SourceLLM}, nil
+}
+
+func (s *Service) cached(ctx context.Context, key string) (string, int) {
+	if s.d.Cache == nil {
+		return "", 0
+	}
+	return s.d.Cache.Get(ctx, key)
+}
+
+func CacheKey(req Request) string {
+	return "replica:cache:" + NormalizeLang(req.Lang) + ":" + string(req.Reaction.Event) + ":" + string(req.Reaction.Trait)
+}
+
+const namePlaceholder = "{name}"
+
+func hideName(text, name string) string {
+	if name == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, name, namePlaceholder)
+}
+
+func fillName(text, name string) string {
+	return strings.ReplaceAll(text, namePlaceholder, name)
 }

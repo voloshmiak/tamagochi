@@ -3,8 +3,11 @@ package app
 import (
 	"context"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/voloshmiak/tamagochi/internal/brain"
 	"github.com/voloshmiak/tamagochi/internal/config"
+	"github.com/voloshmiak/tamagochi/internal/platform/clock"
 	"github.com/voloshmiak/tamagochi/internal/replica"
 )
 
@@ -19,14 +22,22 @@ func newLLMProvider(cfg config.LLM) replica.Provider {
 	return replica.Unavailable{}
 }
 
-func newReplicaService(cfg config.Config) *replica.Service {
-	return replica.NewService(replica.Deps{Provider: newLLMProvider(cfg.LLM)})
+func newReplicaService(cfg config.Config, rdb redis.UniversalClient, c clock.Clock) *replica.Service {
+	d := replica.Deps{Provider: newLLMProvider(cfg.LLM)}
+	if rdb != nil {
+		d.Cache = replica.RedisCache{Client: rdb}
+		d.Quota = replica.RedisQuota{Client: rdb, Clock: c, Limit: cfg.LLM.DailyLimit}
+	} else {
+		d.Cache = replica.NewMemoryCache()
+		d.Quota = replica.NewMemoryQuota(c, cfg.LLM.DailyLimit)
+	}
+	return replica.NewService(d)
 }
 
 func CheckLLM(ctx context.Context, cfg config.Config, lang string) (replica.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfg.LLM.Timeout)
 	defer cancel()
-	svc := newReplicaService(cfg)
+	svc := replica.NewService(replica.Deps{Provider: newLLMProvider(cfg.LLM)})
 	return svc.Reply(ctx, replica.Request{
 		PetName: "Мурчик",
 		Lang:    lang,

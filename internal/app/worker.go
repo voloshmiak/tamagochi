@@ -51,7 +51,7 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 		Queue:   enq,
 		Users:   engine.UserNicknames{Users: st.users},
 		Clock:   c,
-		Replica: newReplicaService(cfg),
+		Replica: newReplicaService(cfg, st.redis, c),
 		Broker:  st.broker,
 	}).Register(w.worker)
 	return w, nil
