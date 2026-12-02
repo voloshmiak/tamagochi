@@ -1,0 +1,35 @@
+# Ресурси як на prod-сервері tamagochi-prod (Azure Standard_B2ts_v2: 2 vCPU, 1 ГБ RAM).
+#
+# CPU: усі сервіси застосунку закріплені за тими самими двома ядрами (cpuset "0,1") і ділять їх між
+# собою гнучко, як процеси на одній VM. Жорсткий поділ на кшталт «Caddy 0,25 CPU, API 0,5 CPU»
+# штучно душить того, кому в цю мить потрібно більше, і дає гірший результат, ніж справжній сервер.
+# Пам'ять: ліміти в сумі ≈ 0,8 ГБ — решту 1 ГБ на prod займає моніторинг.
+# k6 запускайте на інших ядрах (--cpuset-cpus), щоб генератор навантаження не відбирав CPU у сервера.
+#
+#   docker compose -f docker-compose.yml -f tests/load/compose.prod-like.yml up -d --build --wait
+services:
+  caddy:
+    cpuset: "0,1"
+    deploy:
+      resources:
+        limits: { memory: 128m }
+  api:
+    cpuset: "0,1"
+    deploy:
+      resources:
+        limits: { memory: 160m } # на кожну з двох реплік
+  postgres:
+    cpuset: "0,1"
+    deploy:
+      resources:
+        limits: { memory: 256m }
+  redis:
+    cpuset: "0,1"
+    deploy:
+      resources:
+        limits: { memory: 64m }
+  pet-engine:
+    cpuset: "0,1"
+    deploy:
+      resources:
+        limits: { memory: 64m }
