@@ -45,6 +45,11 @@ func (h *Handler) ListActiveTradeOffers(w http.ResponseWriter, r *http.Request) 
 	h.writeList(w, r, offers, err)
 }
 
+func (h *Handler) ListTradeHistory(w http.ResponseWriter, r *http.Request) {
+	offers, err := h.svc.History(r.Context(), httpx.UserID(r.Context()))
+	h.writeList(w, r, offers, err)
+}
+
 func (h *Handler) AcceptTradeOffer(w http.ResponseWriter, r *http.Request, offerId oapi.OfferId, params oapi.AcceptTradeOfferParams) {
 	key := ""
 	if params.IdempotencyKey != nil {

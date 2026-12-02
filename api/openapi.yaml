@@ -486,6 +486,17 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /trades/history:
+    get:
+      operationId: listTradeHistory
+      tags: [trade]
+      summary: Your closed trades, sent and received, newest first (FR-TR-07)
+      description: >
+        Both players see the same trade in their history with its final status
+        (`completed`, `failed`, `declined`, `cancelled` or `expired`). At most the last 100 trades.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOfferList" } } } }
+        "401": { $ref: "#/components/responses/Error" }
   /trades/{offerId}/accept:
     post:
       operationId: acceptTradeOffer

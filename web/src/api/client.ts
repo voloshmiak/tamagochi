@@ -107,6 +107,7 @@ export const api = {
   friendsLeaderboard: () => unwrap(http.GET("/leaderboard/friends")),
   createTrade: (body: NewTradeOffer) => unwrap(http.POST("/trades", { body })),
   activeTrades: () => unwrap(http.GET("/trades")),
+  tradeHistory: () => unwrap(http.GET("/trades/history")),
   acceptTrade: (offerId: string, idempotencyKey: string) =>
     unwrap(http.POST("/trades/{offerId}/accept", { params: { path: { offerId }, header: { "Idempotency-Key": idempotencyKey } } })),
   declineTrade: (offerId: string) => unwrap(http.POST("/trades/{offerId}/decline", { params: { path: { offerId } } })),
