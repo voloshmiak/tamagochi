@@ -47,7 +47,9 @@ export const options = {
     // NFR-SC-01: система тримає 500 одночасних гравців без помилок
     http_req_failed: ["rate<0.01"],
     rate_limited: ["count==0"],
-    // NFR-PERF-01: p95 ≤ 300 мс для запитів гри (вхід з bcrypt рахується окремо)
+    // NFR-PERF-01: 95 % запитів REST API ≤ 300 мс — для всіх запитів разом, як у вимозі,
+    // і окремо для запитів гри (без входу, який навмисно повільний через bcrypt)
+    http_req_duration: ["p(95)<300"],
     "http_req_duration{kind:game}": ["p(95)<300"],
     "http_req_duration{name:POST /auth/login}": ["p(95)<1000"],
     // без порогу: лише щоб k6 рахував статистику окремо для кожного ендпоінта
@@ -164,6 +166,7 @@ function textSummary(data) {
     );
   };
   lines.push("");
+  trend("усі запити (разом із входом)", "http_req_duration");
   trend("усі запити гри", "http_req_duration{kind:game}");
   for (const name of ["GET /me", "GET /pets/me", "GET /inventory", "GET /leaderboard/global", "POST /pets/me/actions", "POST /auth/login"]) {
     trend("  " + name, `http_req_duration{name:${name}}`);
