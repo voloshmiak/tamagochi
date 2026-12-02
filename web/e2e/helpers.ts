@@ -1,4 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.route(
+      (url) => url.hostname !== "localhost",
+      (route) => route.fulfill({ status: 404 }),
+    );
+    await use(context);
+  },
+});
+
+export { expect };
 
 export const password = "correct horse battery";
 

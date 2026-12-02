@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createPet, password, petName, register, stat, watchErrors } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, createPet, password, petName, register, stat, watchErrors } from "./helpers";
 
 const actions = ["Погодувати", "Погратися", "Викупати", "Вкласти спати"] as const;
 const statNames = ["Ситість", "Щастя", "Енергія", "Чистота"] as const;

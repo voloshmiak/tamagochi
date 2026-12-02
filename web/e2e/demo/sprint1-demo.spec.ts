@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { createPet, register, stat } from "../helpers";
+import { expect, test, createPet, register, stat } from "../helpers";
 
 test("Sprint 1 demo: register, create a pet and feed it", async ({ page }) => {
   await register(page);
