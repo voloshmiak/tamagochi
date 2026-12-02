@@ -38,7 +38,7 @@ export function NotificationSettings() {
   const [pushError, setPushError] = useState("");
 
   useEffect(() => {
-    void pushState().then(setPush);
+    pushState().then(setPush, () => setPush("unsupported"));
   }, []);
 
   const prefs = useQuery({ queryKey: ["notification-preferences"], queryFn: api.notificationPreferences });

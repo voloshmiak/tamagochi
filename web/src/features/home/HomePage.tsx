@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, type Action, type Pet, type Stats } from "../../api/client";
+import { api, type Action, type Pet, type Stats } from "../../api/client";
 import { PetFigure, type Feeling } from "../../components/PetFigure";
 import { Backpack } from "../../components/Backpack";
 import { Panel } from "../../components/Panel";
@@ -73,7 +73,7 @@ export function HomePage() {
   });
 
   if (pet.isLoading) return null;
-  if (pet.error instanceof ApiError && pet.error.status === 404) return <CreatePet />;
+  if (pet.data === null) return <CreatePet />;
   if (!pet.data) return <p role="alert" className="card mx-auto max-w-md text-center">{t("pet.loadError")}</p>;
 
   return (
@@ -93,7 +93,7 @@ export function HomePage() {
         />
         <div className="flex flex-wrap justify-center gap-2 rounded-3xl bg-white p-2 shadow-[0_8px_24px_-12px_rgba(106,72,201,.25)] sm:rounded-full">
           {ACTION_STYLE.map(({ action, icon, cls }) => {
-            const wait = pet.data.cooldowns[action] ?? 0;
+            const wait = pet.data?.cooldowns[action] ?? 0;
             return (
               <button key={action} disabled={!online || act.isPending || wait > 0} onClick={() => act.mutate(action)} className={`chunky ${cls}`}>
                 <span aria-hidden>{icon}</span>
@@ -292,7 +292,10 @@ function CreatePet() {
   const [name, setName] = useState("");
   const create = useMutation({
     mutationFn: () => api.createPet(name, "cat"),
-    onSuccess: (pet) => qc.setQueryData(["pet"], pet),
+    onSuccess: async (pet) => {
+      await qc.cancelQueries({ queryKey: ["pet"] });
+      qc.setQueryData(["pet"], pet);
+    },
   });
   return (
     <form
