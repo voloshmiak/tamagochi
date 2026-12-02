@@ -27,12 +27,9 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/queue"
 	"github.com/voloshmiak/tamagochi/internal/realtime"
 	"github.com/voloshmiak/tamagochi/internal/social"
-	"github.com/voloshmiak/tamagochi/internal/trade"
 )
 
 const BasePath = "/api/v1"
-
-var _ trade.InventoryPort = (*pets.Service)(nil)
 
 type App struct {
 	Handler http.Handler

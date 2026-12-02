@@ -1,0 +1,45 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/voloshmiak/tamagochi/internal/pets"
+	"github.com/voloshmiak/tamagochi/internal/trade"
+)
+
+type tradeInventory struct {
+	pets *pets.Service
+}
+
+var _ trade.InventoryPort = tradeInventory{}
+
+func (a tradeInventory) CheckItems(ctx context.Context, owner string, items map[string]int) error {
+	return inventoryErr(a.pets.CheckItems(ctx, owner, items))
+}
+
+func (a tradeInventory) ReserveItems(ctx context.Context, owner string, items map[string]int) error {
+	return inventoryErr(a.pets.ReserveItems(ctx, owner, items))
+}
+
+func (a tradeInventory) ReleaseItems(ctx context.Context, owner string, items map[string]int) error {
+	return inventoryErr(a.pets.ReleaseItems(ctx, owner, items))
+}
+
+func (a tradeInventory) ExchangeItems(ctx context.Context, from, to string, give, want map[string]int) error {
+	return inventoryErr(a.pets.ExchangeItems(ctx, from, to, give, want))
+}
+
+func inventoryErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, pets.ErrNoItem):
+		return fmt.Errorf("%w: %v", trade.ErrItemsUnavailable, err)
+	case errors.Is(err, pets.ErrBadItems):
+		return fmt.Errorf("%w: %v", trade.ErrUnknownItem, err)
+	default:
+		return err
+	}
+}
