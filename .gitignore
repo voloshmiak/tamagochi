@@ -21,3 +21,6 @@ Thumbs.db
 
 labs/
 caddy-root.crt
+
+# результати навантажувальних прогонів (k6, docker stats) — підсумки в docs/testing/load-capacity.md
+tests/load/results/
