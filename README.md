@@ -784,6 +784,41 @@ sudo bash /opt/tamagochi/restore.sh backups/daily-2026-12-02T023000Z.dump
 
 Обмеження: копії лежать на диску тієї ж VM (керований диск Azure сам зберігається в трьох копіях, але видалення VM знищить і бекапи). Позамашинну копію (Azure Blob Storage) можна додати в наступних спринтах.
 
+### Локальна LLM на окремій VM (SCRUM-93)
+
+Основна VM (`Standard_B2ts_v2`, 1 ГБ RAM) не вміщує модель, тому Qwen працює на окремій VM `tamagochi-llm` у тій самій підмережі. Контейнер `llm-local` із compose на сервері не вмикається (`COMPOSE_PROFILES` порожній), а pet-engine ходить до VM за приватною адресою.
+
+| | |
+|---|---|
+| VM | `tamagochi-llm`, `Standard_B2als_v2` (2 vCPU, 4 ГБ RAM), Ubuntu 24.04, ≈ 30 USD/міс із кредиту Azure for Students |
+| Мережа | `vnet-swedencentral-1` / `snet-swedencentral-1`, приватна адреса `172.16.0.10`, **без публічної IP**. NSG `tamagochi-llm-nsg` пускає лише TCP 11434 з `172.16.0.4` (prod), решту вхідного трафіку з мережі забороняє: в Ollama немає автентифікації |
+| Налаштування | [deploy/llm-vm/cloud-init.yml](deploy/llm-vm/cloud-init.yml) ставить Docker і запускає Ollama з `qwen3:1.7b` (той самий сценарій, що [deploy/llm-local.sh](deploy/llm-local.sh)): модель завантажується в том `llmdata`, прогрівається й тримається в пам'яті 24 год. Контейнер має `--restart unless-stopped`, тож переживає перезавантаження VM |
+| Керування | без SSH, через `az vm run-command invoke -g tamagochi-rg -n tamagochi-llm --command-id RunShellScript --scripts "docker logs llm-local"` |
+| Prod | у `/opt/tamagochi/.env`: `LLM_PROVIDER=local`, `LLM_BASE_URL=http://172.16.0.10:11434/v1`, `LLM_MODEL=qwen3:1.7b` |
+
+Виміряно з prod: перший запит після старту ≈ 6,6 с, далі 1,4–1,7 с на репліку.
+
+Створення з нуля:
+
+```bash
+az network nsg create -g tamagochi-rg -n tamagochi-llm-nsg -l swedencentral
+az network nsg rule create -g tamagochi-rg --nsg-name tamagochi-llm-nsg -n allow-ollama-from-prod \
+  --priority 100 --direction Inbound --access Allow --protocol Tcp \
+  --source-address-prefixes 172.16.0.4/32 --destination-port-ranges 11434
+az network nsg rule create -g tamagochi-rg --nsg-name tamagochi-llm-nsg -n deny-vnet-inbound \
+  --priority 200 --direction Inbound --access Deny --protocol '*' \
+  --source-address-prefixes VirtualNetwork --destination-port-ranges '*'
+az vm create -g tamagochi-rg -n tamagochi-llm -l swedencentral --size Standard_B2als_v2 \
+  --image Canonical:ubuntu-24_04-lts:server:latest \
+  --vnet-name vnet-swedencentral-1 --subnet snet-swedencentral-1 --private-ip-address 172.16.0.10 \
+  --public-ip-address "" --nsg tamagochi-llm-nsg --admin-username azureuser --generate-ssh-keys \
+  --os-disk-size-gb 30 --custom-data deploy/llm-vm/cloud-init.yml --tags project=tamagochi role=llm-local
+```
+
+Готовність: `az vm run-command invoke … --scripts "docker logs llm-local | grep ready"` друкує `llm-local: qwen3:1.7b is ready`.
+
+Щоб не витрачати кредит, VM можна зупинити: `az vm deallocate -g tamagochi-rg -n tamagochi-llm` (і `az vm start`, щоб повернути). Поки вона вимкнена, pet-engine не дістає модель і гравці отримують шаблонні репліки (FR-LLM-04).
+
 ## Команда та ролі
 
 | Учасник | Ролі | Зона відповідальності в коді |
