@@ -2,6 +2,7 @@ package replica
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"github.com/voloshmiak/tamagochi/internal/brain"
@@ -72,6 +73,9 @@ func NewService(d Deps) *Service {
 	if d.Provider == nil {
 		d.Provider = Unavailable{}
 	}
+	if d.Templates == nil {
+		d.Templates = DefaultTemplates
+	}
 	return &Service{d: d}
 }
 
@@ -84,22 +88,25 @@ func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 		return fromCache, nil
 	}
 	if s.d.Quota != nil && !s.d.Quota.Allow(ctx, req.UserID) {
-		if variants > 0 {
-			return fromCache, nil
-		}
-		return Result{}, ErrQuotaExceeded
+		return s.fallback(ctx, req, fromCache, variants, ErrQuotaExceeded), nil
 	}
 	c, err := s.d.Provider.Generate(ctx, BuildPrompt(req))
 	if err != nil {
-		if variants > 0 {
-			return fromCache, nil
-		}
-		return Result{}, err
+		return s.fallback(ctx, req, fromCache, variants, err), nil
 	}
 	if s.d.Cache != nil {
 		s.d.Cache.Add(ctx, key, hideName(c.Text, req.PetName))
 	}
 	return Result{Text: c.Text, Source: SourceLLM}, nil
+}
+
+func (s *Service) fallback(ctx context.Context, req Request, fromCache Result, variants int, reason error) Result {
+	if variants > 0 {
+		slog.InfoContext(ctx, "replica from cache instead of llm", "event", req.Reaction.Event, "reason", reason)
+		return fromCache
+	}
+	slog.InfoContext(ctx, "replica from template instead of llm", "event", req.Reaction.Event, "reason", reason)
+	return Result{Text: s.d.Templates.Pick(req), Source: SourceTemplate}
 }
 
 func (s *Service) cached(ctx context.Context, key string) (string, int) {
