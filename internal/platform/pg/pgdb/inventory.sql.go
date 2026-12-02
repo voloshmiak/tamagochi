@@ -19,6 +19,17 @@ func (q *Queries) DeleteInventoryItems(ctx context.Context, ownerID string) erro
 	return err
 }
 
+const ensureInventories = `-- name: EnsureInventories :exec
+INSERT INTO inventories (owner_id)
+SELECT unnest($1::text[])
+ON CONFLICT (owner_id) DO NOTHING
+`
+
+func (q *Queries) EnsureInventories(ctx context.Context, ownerIds []string) error {
+	_, err := q.db.Exec(ctx, ensureInventories, ownerIds)
+	return err
+}
+
 const ensureInventory = `-- name: EnsureInventory :exec
 INSERT INTO inventories (owner_id) VALUES ($1) ON CONFLICT (owner_id) DO NOTHING
 `
@@ -88,6 +99,33 @@ func (q *Queries) InventoryItems(ctx context.Context, ownerID string) ([]Invento
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockInventories = `-- name: LockInventories :many
+SELECT owner_id FROM inventories
+WHERE owner_id = ANY($1::text[])
+ORDER BY owner_id
+FOR UPDATE
+`
+
+func (q *Queries) LockInventories(ctx context.Context, ownerIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockInventories, ownerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var owner_id string
+		if err := rows.Scan(&owner_id); err != nil {
+			return nil, err
+		}
+		items = append(items, owner_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

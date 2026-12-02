@@ -32,6 +32,7 @@ type IdempotencyStore interface {
 }
 
 type InventoryPort interface {
+	LockInventories(ctx context.Context, owners []string) error
 	CheckItems(ctx context.Context, owner string, items map[string]int) error
 	ReserveItems(ctx context.Context, owner string, items map[string]int) error
 	ReleaseItems(ctx context.Context, owner string, items map[string]int) error
@@ -121,6 +122,9 @@ func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*O
 	return s.update(ctx, user, offerID, func(ctx context.Context, o *Offer, now time.Time) error {
 		if o.ToUser != user {
 			return ErrNotRecipient
+		}
+		if err := s.inv.LockInventories(ctx, []string{o.FromUser, o.ToUser}); err != nil {
+			return err
 		}
 		if err := s.release(ctx, o); err != nil {
 			return err

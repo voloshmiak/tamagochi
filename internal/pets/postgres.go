@@ -173,6 +173,23 @@ func (r PgInventoryRepository) GetForUpdate(ctx context.Context, ownerID string)
 	return inv, r.loadItems(ctx, q, inv)
 }
 
+func (r PgInventoryRepository) LockOwners(ctx context.Context, ownerIDs []string) error {
+	ids := slices.Sorted(slices.Values(ownerIDs))
+	ids = slices.Compact(ids)
+	q := pg.Queries(ctx, r.Pool)
+	if err := q.EnsureInventories(ctx, ids); err != nil {
+		return fmt.Errorf("ensure inventories: %w", err)
+	}
+	locked, err := q.LockInventories(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("lock inventories: %w", err)
+	}
+	if len(locked) != len(ids) {
+		return fmt.Errorf("lock inventories: locked %d of %d", len(locked), len(ids))
+	}
+	return nil
+}
+
 func (r PgInventoryRepository) loadItems(ctx context.Context, q *pgdb.Queries, inv *Inventory) error {
 	items, err := q.InventoryItems(ctx, inv.OwnerID)
 	if err != nil {
