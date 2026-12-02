@@ -76,7 +76,10 @@
     "deleteConfirm": "The nickname doesn't match, the account was not deleted.",
     "notFriends": "You can only trade with friends.",
     "notEnoughItems": "Not enough items for this trade.",
-    "emptyTrade": "Choose at least one item."
+    "emptyTrade": "Choose at least one item.",
+    "notYourOffer": "This action is not available for this offer.",
+    "tradeExpired": "The offer has expired.",
+    "tradeClosed": "The offer is already closed."
   },
   "friends": {
     "title": "Friends",
@@ -337,6 +340,20 @@
     "give": "You give",
     "want": "You ask for",
     "send": "Offer a trade",
-    "sent": "Offer sent. It stays open for 24 hours."
+    "sent": "Offer sent. It stays open for 24 hours.",
+    "active": "Open offers",
+    "noActive": "No open offers",
+    "from": "From {{name}}",
+    "to": "To {{name}}",
+    "unknownPlayer": "deleted player",
+    "nothing": "nothing",
+    "gives": "gives",
+    "asks": "asks for",
+    "expiresAt": "until {{time}}",
+    "accept": "Accept",
+    "acceptFrom": "Accept the offer from {{name}}",
+    "declineFrom": "Decline the offer from {{name}}",
+    "cancel": "Cancel",
+    "cancelTo": "Cancel the offer to {{name}}"
   }
 }

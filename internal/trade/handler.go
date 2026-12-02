@@ -40,6 +40,52 @@ func (h *Handler) CreateTradeOffer(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, views[0])
 }
 
+func (h *Handler) ListActiveTradeOffers(w http.ResponseWriter, r *http.Request) {
+	offers, err := h.svc.Active(r.Context(), httpx.UserID(r.Context()))
+	h.writeList(w, r, offers, err)
+}
+
+func (h *Handler) AcceptTradeOffer(w http.ResponseWriter, r *http.Request, offerId oapi.OfferId) {
+	o, err := h.svc.Accept(r.Context(), httpx.UserID(r.Context()), offerId, "")
+	h.writeOne(w, r, o, err)
+}
+
+func (h *Handler) DeclineTradeOffer(w http.ResponseWriter, r *http.Request, offerId oapi.OfferId) {
+	o, err := h.svc.Decline(r.Context(), httpx.UserID(r.Context()), offerId)
+	h.writeOne(w, r, o, err)
+}
+
+func (h *Handler) CancelTradeOffer(w http.ResponseWriter, r *http.Request, offerId oapi.OfferId) {
+	o, err := h.svc.Cancel(r.Context(), httpx.UserID(r.Context()), offerId)
+	h.writeOne(w, r, o, err)
+}
+
+func (h *Handler) writeOne(w http.ResponseWriter, r *http.Request, o *Offer, err error) {
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	views, err := h.views(r.Context(), []*Offer{o})
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, views[0])
+}
+
+func (h *Handler) writeList(w http.ResponseWriter, r *http.Request, offers []*Offer, err error) {
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	views, err := h.views(r.Context(), offers)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, oapi.TradeOfferList{Offers: views})
+}
+
 func (h *Handler) views(ctx context.Context, offers []*Offer) ([]oapi.TradeOffer, error) {
 	names := make(map[string]string)
 	party := func(id string) (oapi.TradeParty, error) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/voloshmiak/tamagochi/internal/config"
 	"github.com/voloshmiak/tamagochi/internal/engine"
+	"github.com/voloshmiak/tamagochi/internal/pets"
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
 	"github.com/voloshmiak/tamagochi/internal/platform/httpx"
 	"github.com/voloshmiak/tamagochi/internal/queue"
@@ -50,8 +51,11 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 	w.worker = queue.NewWorker(st.redis, cfg.WorkerConcurrency, w.metrics)
 	w.replica = newReplicaService(cfg, st.redis, c)
 	w.lines = engine.NewReplicaMetrics()
+	notifier := engine.Notifier{Queue: enq}
+	petSvc := pets.NewService(pets.Deps{Pets: st.pets, Inventory: st.inventory, Tx: st.tx, Clock: c})
 	engine.New(engine.Deps{
 		Pets:    st.pets,
+		Trades:  newTradeService(st, petSvc, nil, notifier, c),
 		Notify:  newNotifyService(cfg, st, c),
 		Queue:   enq,
 		Users:   engine.UserNicknames{Users: st.users},

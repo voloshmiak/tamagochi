@@ -11,7 +11,12 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/platform/tx"
 )
 
-var ErrNotFriends = fmt.Errorf("%w: you can only trade with friends", apperr.ErrForbidden)
+var (
+	ErrNotFriends   = fmt.Errorf("%w: you can only trade with friends", apperr.ErrForbidden)
+	ErrNotRecipient = fmt.Errorf("%w: only the recipient can answer the offer", apperr.ErrForbidden)
+	ErrNotInitiator = fmt.Errorf("%w: only the initiator can cancel the offer", apperr.ErrForbidden)
+	ErrOfferExpired = fmt.Errorf("%w: offer has expired", apperr.ErrConflict)
+)
 
 type OfferRepository interface {
 	Create(ctx context.Context, o *Offer) error
@@ -41,19 +46,43 @@ type Notifier interface {
 	TradeChanged(ctx context.Context, userID string, o *Offer)
 }
 
+type ExpiryScheduler interface {
+	ScheduleTradeExpiry(ctx context.Context, offerID string, at time.Time)
+}
+
+type Deps struct {
+	Offers      OfferRepository
+	Idempotency IdempotencyStore
+	Inventory   InventoryPort
+	Friends     FriendChecker
+	Notifier    Notifier
+	Expiry      ExpiryScheduler
+	Tx          tx.Manager
+	Clock       clock.Clock
+}
+
 type Service struct {
 	offers   OfferRepository
 	idem     IdempotencyStore
 	inv      InventoryPort
 	friends  FriendChecker
 	notifier Notifier
+	expiry   ExpiryScheduler
 	tx       tx.Manager
 	clock    clock.Clock
 }
 
-func NewService(offers OfferRepository, idem IdempotencyStore, inv InventoryPort, friends FriendChecker,
-	n Notifier, t tx.Manager, c clock.Clock) *Service {
-	return &Service{offers: offers, idem: idem, inv: inv, friends: friends, notifier: n, tx: t, clock: c}
+func NewService(d Deps) *Service {
+	return &Service{
+		offers:   d.Offers,
+		idem:     d.Idempotency,
+		inv:      d.Inventory,
+		friends:  d.Friends,
+		notifier: d.Notifier,
+		expiry:   d.Expiry,
+		tx:       d.Tx,
+		clock:    d.Clock,
+	}
 }
 
 func (s *Service) Create(ctx context.Context, from, to string, give, want map[string]int) (*Offer, error) {
@@ -74,6 +103,9 @@ func (s *Service) Create(ctx context.Context, from, to string, give, want map[st
 		if err := s.offers.Create(ctx, o); err != nil {
 			return err
 		}
+		if s.expiry != nil {
+			s.expiry.ScheduleTradeExpiry(ctx, o.ID, o.ExpiresAt)
+		}
 		s.notify(ctx, o.ToUser, o)
 		return nil
 	})
@@ -81,6 +113,147 @@ func (s *Service) Create(ctx context.Context, from, to string, give, want map[st
 		return nil, err
 	}
 	return o, nil
+}
+
+func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*Offer, error) {
+	return s.update(ctx, user, offerID, func(ctx context.Context, o *Offer, now time.Time) error {
+		if o.ToUser != user {
+			return ErrNotRecipient
+		}
+		if err := s.inv.ExchangeItems(ctx, o.FromUser, o.ToUser, o.Give, o.Want); err != nil {
+			return err
+		}
+		if err := o.Complete(now); err != nil {
+			return err
+		}
+		s.notify(ctx, o.FromUser, o)
+		return nil
+	})
+}
+
+func (s *Service) Decline(ctx context.Context, user, offerID string) (*Offer, error) {
+	return s.update(ctx, user, offerID, func(ctx context.Context, o *Offer, now time.Time) error {
+		if o.ToUser != user {
+			return ErrNotRecipient
+		}
+		if err := o.Decline(now); err != nil {
+			return err
+		}
+		s.notify(ctx, o.FromUser, o)
+		return nil
+	})
+}
+
+func (s *Service) Cancel(ctx context.Context, user, offerID string) (*Offer, error) {
+	return s.update(ctx, user, offerID, func(ctx context.Context, o *Offer, now time.Time) error {
+		if o.FromUser != user {
+			return ErrNotInitiator
+		}
+		if err := o.Cancel(now); err != nil {
+			return err
+		}
+		s.notify(ctx, o.ToUser, o)
+		return nil
+	})
+}
+
+func (s *Service) update(ctx context.Context, user, offerID string,
+	apply func(ctx context.Context, o *Offer, now time.Time) error) (*Offer, error) {
+	now := s.clock.Now()
+	var out *Offer
+	var outcome error
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		o, err := s.offers.ByIDForUpdate(ctx, offerID)
+		if err != nil {
+			return err
+		}
+		if o.FromUser != user && o.ToUser != user {
+			return ErrOfferNotFound
+		}
+		if o.Status != StatusPending {
+			return fmt.Errorf("%w (status %s)", ErrInvalidTransition, o.Status)
+		}
+		if o.IsExpired(now) {
+			if err := s.expire(ctx, o, now); err != nil {
+				return err
+			}
+			out, outcome = o, ErrOfferExpired
+			return nil
+		}
+		if err := apply(ctx, o, now); err != nil {
+			return err
+		}
+		if err := s.offers.Save(ctx, o); err != nil {
+			return err
+		}
+		out = o
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, outcome
+}
+
+func (s *Service) ExpireDue(ctx context.Context) (int, error) {
+	now := s.clock.Now()
+	ids, err := s.offers.ListPendingExpired(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	expired := 0
+	for _, offerID := range ids {
+		done := false
+		err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+			o, err := s.offers.ByIDForUpdate(ctx, offerID)
+			if err != nil {
+				return err
+			}
+			if o.Status != StatusPending || !o.IsExpired(now) {
+				return nil
+			}
+			done = true
+			return s.expire(ctx, o, now)
+		})
+		if err != nil {
+			return expired, err
+		}
+		if done {
+			expired++
+		}
+	}
+	return expired, nil
+}
+
+func (s *Service) expire(ctx context.Context, o *Offer, now time.Time) error {
+	if err := o.Expire(now); err != nil {
+		return err
+	}
+	if err := s.offers.Save(ctx, o); err != nil {
+		return err
+	}
+	s.notify(ctx, o.FromUser, o)
+	s.notify(ctx, o.ToUser, o)
+	return nil
+}
+
+func (s *Service) Active(ctx context.Context, user string) ([]*Offer, error) {
+	offers, err := s.offers.ListByUser(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now()
+	active := make([]*Offer, 0, len(offers))
+	for _, o := range offers {
+		if o.Status == StatusPending && !o.IsExpired(now) {
+			active = append(active, o)
+		}
+	}
+	return active, nil
+}
+
+func (s *Service) History(ctx context.Context, user string) ([]*Offer, error) {
+	return nil, apperr.ErrNotImplemented
 }
 
 func (s *Service) requireFriends(ctx context.Context, a, b string) error {
@@ -98,24 +271,4 @@ func (s *Service) notify(ctx context.Context, userID string, o *Offer) {
 	if s.notifier != nil {
 		s.notifier.TradeChanged(ctx, userID, o.Clone())
 	}
-}
-
-func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*Offer, error) {
-	return nil, apperr.ErrNotImplemented
-}
-
-func (s *Service) Decline(ctx context.Context, user, offerID string) (*Offer, error) {
-	return nil, apperr.ErrNotImplemented
-}
-
-func (s *Service) Cancel(ctx context.Context, user, offerID string) (*Offer, error) {
-	return nil, apperr.ErrNotImplemented
-}
-
-func (s *Service) ExpireDue(ctx context.Context) (int, error) {
-	return 0, apperr.ErrNotImplemented
-}
-
-func (s *Service) History(ctx context.Context, user string) ([]*Offer, error) {
-	return nil, apperr.ErrNotImplemented
 }

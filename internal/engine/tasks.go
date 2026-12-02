@@ -50,6 +50,19 @@ func LowStatTask(ownerID string, version, at time.Time) queue.Task {
 	}
 }
 
+type TradeExpirePayload struct {
+	OfferID string `json:"offerId"`
+}
+
+func TradeExpireTask(offerID string, at time.Time) queue.Task {
+	return queue.Task{
+		ID:      "trade-expire:" + offerID,
+		Type:    queue.TaskTradeExpire,
+		Payload: mustJSON(TradeExpirePayload{OfferID: offerID}),
+		RunAt:   at,
+	}
+}
+
 func NotifyTask(p NotifyPayload) queue.Task {
 	return queue.Task{Type: queue.TaskNotify, Payload: mustJSON(p)}
 }

@@ -457,6 +457,13 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
 
   /trades:
+    get:
+      operationId: listActiveTradeOffers
+      tags: [trade]
+      summary: Your open trade offers, sent and received, newest first (FR-TR-02)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOfferList" } } } }
+        "401": { $ref: "#/components/responses/Error" }
     post:
       operationId: createTradeOffer
       tags: [trade]
@@ -477,8 +484,56 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /trades/{offerId}/accept:
+    post:
+      operationId: acceptTradeOffer
+      tags: [trade]
+      summary: Accept a trade offer sent to you; the items change hands at once (FR-TR-02)
+      description: >
+        Only the recipient can accept (403). A closed offer answers 409; an offer older than
+        24 hours is closed as `expired` and answers 409.
+      parameters:
+        - $ref: "#/components/parameters/OfferId"
+      responses:
+        "200": { description: Completed, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOffer" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /trades/{offerId}/decline:
+    post:
+      operationId: declineTradeOffer
+      tags: [trade]
+      summary: Decline a trade offer sent to you (FR-TR-02)
+      parameters:
+        - $ref: "#/components/parameters/OfferId"
+      responses:
+        "200": { description: Declined, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOffer" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /trades/{offerId}/cancel:
+    post:
+      operationId: cancelTradeOffer
+      tags: [trade]
+      summary: Cancel a trade offer you sent (FR-TR-02)
+      parameters:
+        - $ref: "#/components/parameters/OfferId"
+      responses:
+        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/TradeOffer" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   parameters:
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
     Provider:
       name: provider
       in: path
@@ -830,3 +885,10 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         closedAt: { type: string, format: date-time }
+    TradeOfferList:
+      type: object
+      required: [offers]
+      properties:
+        offers:
+          type: array
+          items: { $ref: "#/components/schemas/TradeOffer" }

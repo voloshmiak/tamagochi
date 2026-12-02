@@ -106,6 +106,10 @@ export const api = {
   globalLeaderboard: () => unwrap(http.GET("/leaderboard/global")),
   friendsLeaderboard: () => unwrap(http.GET("/leaderboard/friends")),
   createTrade: (body: NewTradeOffer) => unwrap(http.POST("/trades", { body })),
+  activeTrades: () => unwrap(http.GET("/trades")),
+  acceptTrade: (offerId: string) => unwrap(http.POST("/trades/{offerId}/accept", { params: { path: { offerId } } })),
+  declineTrade: (offerId: string) => unwrap(http.POST("/trades/{offerId}/decline", { params: { path: { offerId } } })),
+  cancelTrade: (offerId: string) => unwrap(http.POST("/trades/{offerId}/cancel", { params: { path: { offerId } } })),
 };
 
 export const oauthStartURL = (provider: AuthProvider) => `/api/v1/auth/oauth/${provider}`;
