@@ -59,6 +59,10 @@ type LLM struct {
 	BaseURL    string
 	Timeout    time.Duration
 	DailyLimit int
+
+	MonthlyBudgetUSD   float64
+	PriceInputPerMTok  float64
+	PriceOutputPerMTok float64
 }
 
 type VAPID struct {
@@ -111,6 +115,8 @@ func Load() (Config, error) {
 			BaseURL:    os.Getenv("LLM_BASE_URL"),
 			Timeout:    duration("LLM_TIMEOUT", 8*time.Second, &errs),
 			DailyLimit: integer("LLM_DAILY_LIMIT", 30, &errs),
+
+			MonthlyBudgetUSD: number("LLM_MONTHLY_BUDGET_USD", 20, &errs),
 		},
 		Google: OAuthClient{ID: os.Getenv("GOOGLE_CLIENT_ID"), Secret: os.Getenv("GOOGLE_CLIENT_SECRET")},
 		GitHub: OAuthClient{ID: os.Getenv("GITHUB_CLIENT_ID"), Secret: os.Getenv("GITHUB_CLIENT_SECRET")},
@@ -148,6 +154,15 @@ func Load() (Config, error) {
 		}
 	default:
 		errs = append(errs, fmt.Errorf("LLM_PROVIDER must be one of none, claude, local, got %q", c.LLM.Provider))
+	}
+	inPrice, outPrice := 0.0, 0.0
+	if c.LLM.Provider == LLMClaude {
+		inPrice, outPrice = 0.10, 0.50
+	}
+	c.LLM.PriceInputPerMTok = number("LLM_PRICE_INPUT_PER_MTOK", inPrice, &errs)
+	c.LLM.PriceOutputPerMTok = number("LLM_PRICE_OUTPUT_PER_MTOK", outPrice, &errs)
+	if c.LLM.MonthlyBudgetUSD < 0 || c.LLM.PriceInputPerMTok < 0 || c.LLM.PriceOutputPerMTok < 0 {
+		errs = append(errs, errors.New("LLM_MONTHLY_BUDGET_USD and LLM prices must not be negative"))
 	}
 	if c.LLM.DailyLimit < 0 {
 		errs = append(errs, fmt.Errorf("LLM_DAILY_LIMIT must not be negative, got %d", c.LLM.DailyLimit))
@@ -199,6 +214,19 @@ func boolean(key string, def bool, errs *[]error) bool {
 		return def
 	}
 	return b
+}
+
+func number(key string, def float64, errs *[]error) float64 {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s: %w", key, err))
+		return def
+	}
+	return f
 }
 
 func integer(key string, def int, errs *[]error) int {

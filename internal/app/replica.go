@@ -23,13 +23,18 @@ func newLLMProvider(cfg config.LLM) replica.Provider {
 }
 
 func newReplicaService(cfg config.Config, rdb redis.UniversalClient, c clock.Clock) *replica.Service {
-	d := replica.Deps{Provider: newLLMProvider(cfg.LLM)}
+	d := replica.Deps{
+		Provider: newLLMProvider(cfg.LLM),
+		Prices:   replica.Prices{InputPerMTok: cfg.LLM.PriceInputPerMTok, OutputPerMTok: cfg.LLM.PriceOutputPerMTok},
+	}
 	if rdb != nil {
 		d.Cache = replica.RedisCache{Client: rdb}
 		d.Quota = replica.RedisQuota{Client: rdb, Clock: c, Limit: cfg.LLM.DailyLimit}
+		d.Budget = replica.RedisBudget{Client: rdb, Clock: c, LimitUSD: cfg.LLM.MonthlyBudgetUSD}
 	} else {
 		d.Cache = replica.NewMemoryCache()
 		d.Quota = replica.NewMemoryQuota(c, cfg.LLM.DailyLimit)
+		d.Budget = replica.NewMemoryBudget(c, cfg.LLM.MonthlyBudgetUSD)
 	}
 	return replica.NewService(d)
 }

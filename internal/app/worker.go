@@ -13,10 +13,12 @@ import (
 	"github.com/voloshmiak/tamagochi/internal/platform/clock"
 	"github.com/voloshmiak/tamagochi/internal/platform/httpx"
 	"github.com/voloshmiak/tamagochi/internal/queue"
+	"github.com/voloshmiak/tamagochi/internal/replica"
 )
 
 type Worker struct {
 	worker  *queue.Worker
+	replica *replica.Service
 	metrics *queue.Metrics
 	addr    string
 	closers []func() error
@@ -45,13 +47,14 @@ func NewWorker(ctx context.Context, cfg config.Config, c clock.Clock) (*Worker, 
 	enq := queue.NewAsynqEnqueuer(st.redis)
 	w.addCloser(enq.Close)
 	w.worker = queue.NewWorker(st.redis, cfg.WorkerConcurrency, w.metrics)
+	w.replica = newReplicaService(cfg, st.redis, c)
 	engine.New(engine.Deps{
 		Pets:    st.pets,
 		Notify:  newNotifyService(cfg, st, c),
 		Queue:   enq,
 		Users:   engine.UserNicknames{Users: st.users},
 		Clock:   c,
-		Replica: newReplicaService(cfg, st.redis, c),
+		Replica: w.replica,
 		Broker:  st.broker,
 	}).Register(w.worker)
 	return w, nil
@@ -63,6 +66,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", func(rw http.ResponseWriter, r *http.Request) {
 		w.metrics.ServeHTTP(rw, r)
+		_ = replica.WriteBudgetMetrics(r.Context(), rw, w.replica.Budget())
 		httpx.WriteRuntimeMetrics(rw)
 	})
 	mux.HandleFunc("GET /healthz", func(rw http.ResponseWriter, _ *http.Request) {
