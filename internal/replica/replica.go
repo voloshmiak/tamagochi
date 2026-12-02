@@ -83,6 +83,9 @@ func NewService(d Deps) *Service {
 
 func (s *Service) Reply(ctx context.Context, req Request) (Result, error) {
 	req.Lang = NormalizeLang(req.Lang)
+	if err := ctx.Err(); err != nil {
+		return s.template(ctx, req, err), nil
+	}
 	key := CacheKey(req)
 	cached, variants := s.cached(ctx, key)
 	fromCache := Result{Text: fillName(cached, req.PetName), Source: SourceCache}
