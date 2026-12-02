@@ -16,6 +16,7 @@ var (
 	ErrNotRecipient = fmt.Errorf("%w: only the recipient can answer the offer", apperr.ErrForbidden)
 	ErrNotInitiator = fmt.Errorf("%w: only the initiator can cancel the offer", apperr.ErrForbidden)
 	ErrOfferExpired = fmt.Errorf("%w: offer has expired", apperr.ErrConflict)
+	ErrKeyReused    = fmt.Errorf("%w: idempotency key was already used for another offer", apperr.ErrConflict)
 )
 
 type OfferRepository interface {
@@ -27,8 +28,7 @@ type OfferRepository interface {
 }
 
 type IdempotencyStore interface {
-	Get(ctx context.Context, key string) (*Offer, bool, error)
-	Put(ctx context.Context, key string, result *Offer) error
+	Claim(ctx context.Context, user, key, offerID string, now time.Time) (storedOfferID string, claimed bool, err error)
 }
 
 type InventoryPort interface {
@@ -119,6 +119,36 @@ func (s *Service) Create(ctx context.Context, from, to string, give, want map[st
 }
 
 func (s *Service) Accept(ctx context.Context, user, offerID, idemKey string) (*Offer, error) {
+	if idemKey == "" || s.idem == nil {
+		return s.accept(ctx, user, offerID)
+	}
+	var out *Offer
+	var outcome error
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		stored, claimed, err := s.idem.Claim(ctx, user, idemKey, offerID, s.clock.Now())
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			if stored != offerID {
+				return ErrKeyReused
+			}
+			out, err = s.offers.ByIDForUpdate(ctx, offerID)
+			return err
+		}
+		out, outcome = s.accept(ctx, user, offerID)
+		if out == nil {
+			return outcome
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, outcome
+}
+
+func (s *Service) accept(ctx context.Context, user, offerID string) (*Offer, error) {
 	return s.update(ctx, user, offerID, func(ctx context.Context, o *Offer, now time.Time) error {
 		if o.ToUser != user {
 			return ErrNotRecipient

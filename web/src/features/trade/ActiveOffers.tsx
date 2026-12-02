@@ -6,7 +6,22 @@ import { OfferItems } from "./OfferItems";
 
 type Answer = { offerId: string; kind: "accept" | "decline" | "cancel" };
 
-const ANSWERS = { accept: api.acceptTrade, decline: api.declineTrade, cancel: api.cancelTrade };
+const acceptKeys = new Map<string, string>();
+
+function acceptKey(offerId: string): string {
+    let key = acceptKeys.get(offerId);
+    if (!key) {
+        key = crypto.randomUUID();
+        acceptKeys.set(offerId, key);
+    }
+    return key;
+}
+
+const ANSWERS = {
+    accept: (offerId: string) => api.acceptTrade(offerId, acceptKey(offerId)),
+    decline: api.declineTrade,
+    cancel: api.cancelTrade,
+};
 
 export function ActiveOffers() {
     const { t, i18n } = useTranslation();
