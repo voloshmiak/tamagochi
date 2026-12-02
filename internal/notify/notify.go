@@ -146,19 +146,24 @@ func (s *Service) Deliver(ctx context.Context, n Notification) (Result, error) {
 	if len(subs) == 0 {
 		return ResultNoDevices, nil
 	}
+	// Денний ліміт (FR-NOT-05) рахує лише доставлені push. Слот не займається заздалегідь: інакше під час
+	// збою push-сервісу одночасні спроби тримали б слоти, наступні сповіщення помилково отримували б
+	// daily_limit і губилися, а лічильник ще й лишався б завищеним до кінця доби. Ціна — сповіщення,
+	// що доставляються одночасно, можуть зрідка перевищити ліміт на одне-два.
 	key := dailyKey(n.UserID, prefs.LocalDay(now))
-	w, err := s.d.Counter.Incr(ctx, key, dailyKeyTTL)
+	w, err := s.d.Counter.Get(ctx, key)
 	if err != nil {
 		return "", err
 	}
-	if w.Count > DailyLimit {
+	if w.Count >= DailyLimit {
 		return ResultLimited, nil
 	}
 	if err := s.sendAll(ctx, subs, n); err != nil {
-		if derr := s.d.Counter.Decr(ctx, key); derr != nil {
-			slog.WarnContext(ctx, "release daily push slot", "user", n.UserID, "err", derr)
-		}
 		return "", err
+	}
+	if _, err := s.d.Counter.Incr(ctx, key, dailyKeyTTL); err != nil {
+		// push уже доставлено; повтор задачі надіслав би його вдруге
+		slog.WarnContext(ctx, "count delivered push", "user", n.UserID, "err", err)
 	}
 	return ResultSent, nil
 }
