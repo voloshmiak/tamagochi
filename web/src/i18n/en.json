@@ -357,6 +357,20 @@
     "declineFrom": "Decline the offer from {{name}}",
     "cancel": "Cancel",
     "cancelTo": "Cancel the offer to {{name}}",
-    "reservedHint": "These items leave your backpack while the offer is open and come back if it does not go through."
+    "reservedHint": "These items leave your backpack while the offer is open and come back if it does not go through.",
+    "history": "Trade history",
+    "noHistory": "No trades yet",
+    "status": {
+      "pending": "Open",
+      "completed": "Completed",
+      "failed": "Failed",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "failReason": {
+      "not_friends": "You were no longer friends",
+      "items_unavailable": "The items were no longer there"
+    }
   }
 }

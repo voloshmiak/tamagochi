@@ -350,8 +350,24 @@ func (s *Service) Active(ctx context.Context, user string) ([]*Offer, error) {
 	return active, nil
 }
 
+const HistoryLimit = 100
+
 func (s *Service) History(ctx context.Context, user string) ([]*Offer, error) {
-	return nil, apperr.ErrNotImplemented
+	offers, err := s.offers.ListByUser(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	closed := make([]*Offer, 0, min(len(offers), HistoryLimit))
+	for _, o := range offers {
+		if o.Status == StatusPending {
+			continue
+		}
+		closed = append(closed, o)
+		if len(closed) == HistoryLimit {
+			break
+		}
+	}
+	return closed, nil
 }
 
 func (s *Service) verify(ctx context.Context, o *Offer) (string, error) {
